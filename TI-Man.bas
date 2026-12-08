@@ -1,5 +1,5 @@
 10 REM ***************************************
-20 REM TI-Man: Maze Chase for TI-99/4A
+20 REM TI-Man: Pac-Man Clone for TI-99/4A
 30 REM Usage: .\bin\run.ps1
 40 REM Press any key to begin
 50 REM 1 for TI Basic
