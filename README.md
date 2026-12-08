@@ -85,6 +85,7 @@ sprite, and colored ghost sprites with rounder tops and flatter bottoms.
 - [Visual Studio Code](https://code.visualstudio.com/)
 - [Claude](https://claude.ai/)
 - [TI-BASIC](https://en.wikipedia.org/wiki/TI-BASIC)
+- [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)
 
