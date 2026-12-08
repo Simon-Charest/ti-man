@@ -5,6 +5,8 @@ TI BASIC on the TI-99/4A. It uses standard BASIC screen and keyboard calls and
 does not require Extended BASIC, a memory expansion, or custom hardware. The
 same BASIC program is intended to run on a TI-99/4A and in Classic99.
 
+![TI-Man gameplay screenshot](img/ti-man.png)
+
 ## Build and run in Classic99
 
 `TI-Man.bas` is a numbered TI BASIC source listing. The single `run.ps1` script
@@ -49,10 +51,11 @@ icons sit one row above the bottom of the screen, to the left of the maze.
 **Q** ends the game.
 
 The maze in `TI-Man.bas` uses 22 rows of 17 characters: `#` is a wall, `.` a
-regular pellet, `o` a power pellet (displayed as white `O`), spaces are open
-floor, `T` is the player start, and one `G` marks the shared ghost spawn. The
-four ghost sprites are
-identified in order as W (red), X (pink), Y (cyan), and Z (orange).
+regular pellet (displayed as a small centered dot), `o` a power pellet
+(displayed as a larger centered circle), spaces are open floor, `T`
+is the player start, and one `G` marks the shared ghost
+spawn. The four ghost sprites are identified in order as W (red), X (pink),
+Y (cyan), and Z (orange).
 Pellets are worth 10 points and power pellets 50. A power pellet makes all four
 ghosts vulnerable for 30 turns; catches in that same power-up score 200, 400,
 1200, then 1600 points. W chases the player, X aims four tiles ahead of the
@@ -69,9 +72,9 @@ The program is deliberately limited to built-in TI BASIC features:
 draws on the 32-column text screen, so no Extended BASIC graphics or
 cartridge-specific routines are needed.
 
-The display uses a black background, solid blue walls, white `.` pellets and
-`O` power-ups, a yellow right-facing open-mouth player sprite, and colored
-ghost sprites with rounder tops and flatter bottoms.
+The display uses a black background, solid blue walls, white text, centered
+pellet dots and round power-ups, a yellow right-facing open-mouth player
+sprite, and colored ghost sprites with rounder tops and flatter bottoms.
 
 ## Author
 
