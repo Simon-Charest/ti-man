@@ -1,12 +1,6 @@
-10 REM ***************************************
+10 REM **********************************
 20 REM TI-Man: Pac-Man Clone for TI-99/4A
-30 REM Usage: .\bin\run.ps1
-40 REM Press any key to begin
-50 REM 1 for TI Basic
-60 REM OLD DSK1.TI-MAN
-70 REM RUN
-80 REM Controls: W, A, S, D to move, Q to quit
-90 REM ***************************************
+30 REM **********************************
 100 CALL CLEAR
 101 CALL SCREEN(2)
 102 CALL COLOR(1,5,2)

@@ -15,7 +15,15 @@ folder, also creates a `.DSK` image, and launches Classic99. Run it from
 PowerShell in this folder:
 
 ```powershell
+# PC
 .\bin\run.ps1
+
+# TI-99/4A
+# Press any key to begin
+# 1 for TI Basic
+OLD DSK1.TI-MAN
+RUN
+# Controls: W, A, S, D to move, Q to quit
 ```
 
 The script requires Python and xdt99 (`xbas99.py` and `xdm99.py`), which is
