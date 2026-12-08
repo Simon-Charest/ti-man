@@ -40,8 +40,9 @@ to continue, then press `1` to select TI BASIC. At the prompt, enter
 pointing to `C:\classic99\TI-MAN.DSK`.
 
 The script rebuilds and replaces its outputs from the current BASIC source on
-every run. Use `.\bin\run.ps1 -SkipBuild` to launch Classic99 without xdt99,
-using the existing `TI-MAN` program in DSK1. Use `-OutputImage` or
+every normal run. Use `.\bin\run.ps1 -SkipBuild` to launch Classic99 without
+xdt99; this requires the staged `build\TI-MAN.tfi` and an existing `TI-MAN`
+program in DSK1, and skips rebuilding the disk image. Use `-OutputImage` or
 `-FiadDirectory` to choose other paths.
 
 Use **W** to move up, **A** left, **S** down, and **D** right. Each accepted
@@ -52,10 +53,9 @@ icons sit one row above the bottom of the screen, to the left of the maze.
 
 The maze in `TI-Man.bas` uses 22 rows of 17 characters: `#` is a wall, `.` a
 regular pellet (displayed as a small centered dot), `o` a power pellet
-(displayed as a larger centered circle), spaces are open floor, `T`
-is the player start, and one `G` marks the shared ghost
-spawn. The four ghost sprites are identified in order as W (red), X (pink),
-Y (cyan), and Z (orange).
+(displayed as a larger centered circle), spaces are open floor, `T` is the
+player start, and one `G` marks the shared spawn for all four ghosts. The
+sprites are identified in order as W (red), X (pink), Y (cyan), and Z (orange).
 Pellets are worth 10 points and power pellets 50. A power pellet makes all four
 ghosts vulnerable for 30 turns; catches in that same power-up score 200, 400,
 1200, then 1600 points. W chases the player, X aims four tiles ahead of the
@@ -76,6 +76,15 @@ The display uses a black background, solid blue walls, white text, centered
 pellet dots and round power-ups, a yellow right-facing open-mouth player
 sprite, and colored ghost sprites with rounder tops and flatter bottoms.
 
+## Ghosts
+
+| Color | Name (NA) | Name (JP) |
+| --- | --- | --- |
+| Red | Shadow "Blinky" | Oikake "Chaser" |
+| Pink | Speedy "Pinky" | Machibuse "Ambusher" |
+| Cyan | Bashful "Inky" | Kimagure "Fickle" |
+| Orange | Pokey "Clyde" | Otoboke "Stupid" |
+
 ## Author
 
 - [Simon Charest](mailto:simoncharest@gmail.com), Developer
@@ -93,11 +102,11 @@ sprite, and colored ghost sprites with rounder tops and flatter bottoms.
 
 | Credit | Details |
 | --- | --- |
-| Title | Pac-Man \| Puck Man (JP) |
-| Developer | Namco |
-| Publishers | Namco (JP/DE) & Midway Manufacturing (NA/FRA) |
-| Designer | Toru Iwatani |
+| Title | [Pac-Man](https://en.wikipedia.org/wiki/Pac-Man) \| Puck Man (JP) |
+| Developer | [Namco](https://en.wikipedia.org/wiki/Namco) |
+| Publishers | Namco (JP/DE) & [Midway Manufacturing](https://en.wikipedia.org/wiki/Midway_Games) (NA/FRA) |
+| Designer | [Toru Iwatani](https://en.wikipedia.org/wiki/T%C5%8Dru_Iwatani) |
 | Programmers | Shigeo Funaki & Shigeichi Ishimura |
-| Artist | Hiroshi Ono |
+| Artist | [Hiroshi Ono](https://en.wikipedia.org/wiki/Hiroshi_Ono_(artist)) |
 | Composers | Shigeichi Ishimura & Toshio Kai |
 | Releases | 1980-05-22 (JP) & 1980-10 (US) |
