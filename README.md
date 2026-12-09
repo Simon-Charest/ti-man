@@ -1,88 +1,116 @@
 # TI-Man
 
-TI-Man is an original, turn-based maze-chase game written for the built-in
-TI BASIC on the TI-99/4A. It uses standard BASIC screen and keyboard calls and
-does not require Extended BASIC, a memory expansion, or custom hardware. The
-same BASIC program is intended to run on a TI-99/4A and in Classic99.
+TI-Man is an original maze-chase game for the TI-99/4A, with two versions:
+a turn-based program written in built-in TI-BASIC and a real-time TMS9900
+assembly redevelopment.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
-## Build and run in Classic99
+## Build and run
 
-`TI-Man.bas` is a numbered TI BASIC source listing. The single `run.ps1` script
-compiles it into a TI BASIC/TIFILES program in Classic99's existing `DSK1`
-folder, also creates a `.DSK` image, and launches Classic99. Run it from
-PowerShell in this folder:
+Run this from PowerShell in the project folder. It builds both versions,
+copies them to Classic99's DSK2 folder, and launches Classic99:
 
 ```powershell
-# PC
-.\bin\run.ps1
+# Windows
+.\bin\build.ps1
 
 # TI-99/4A
+
+# Assembly
+# Cartridge -> Apps -> Editor/Assembler
+# Options -> CPU Throttling -> Normal
 # Press any key to begin
-# 1 for TI Basic
-OLD DSK1.TI-MAN
+# 2 for Editor/Assembler
+# 5 Run program file
+DSK2.TI-MAN_ASM
+
+# TI-BASIC
+# Options -> CPU Throttling -> System Maximum
+# Press any key to begin
+# 1 for TI BASIC
+OLD DSK2.TI-MAN_BAS
 RUN
+
 # Controls: W, A, S, D to move, Q to quit
 ```
 
-The script requires Python and xdt99 (`xbas99.py` and `xdm99.py`), which is
-separate from Classic99. It looks for xdt99 in `C:\xdt99` by default; use
-`-Xdt99Path` if it is installed elsewhere. The program file is written to
-`C:\classic99\DSK1\TI-MAN`, and the disk image to `C:\classic99\TI-MAN.DSK`.
-The generated `TI-MAN.tfi` and `.DSK` are staged in the ignored `build\`
-directory before being copied to Classic99. The runner removes the old
-`DSK1\TIMAN` entry but leaves other DSK1 files untouched.
+The script requires Python and xdt99 (`xas99.py`, `xbas99.py`, and `xdm99.py`).
+It looks for xdt99 in `C:\xdt99` by default; use `-Xdt99Path` if it is
+installed elsewhere. Build artifacts are staged under `build\`:
 
-Classic99 can load the program directly from its folder-backed DSK1 drive:
-make sure DSK1 is set to **Files (FIAD)** and points to `C:\classic99\DSK1`,
-then enter `OLD DSK1.TI-MAN` and `RUN` at the TI BASIC prompt. This avoids
-mounting the `.DSK` image. To use the image instead, set DSK1 to
-**TI Controller (DSK)** and point it to `C:\classic99\TI-MAN.DSK`.
-The runner starts Classic99 with `C:\classic99` as its working directory, so
-the default relative drive path `.\DSK1\` resolves to the existing disk folder.
-The runner does not send keyboard input. At the startup screen, press any key
-to continue, then press `1` to select TI BASIC. At the prompt, enter
-`OLD DSK1.TI-MAN`, then `RUN`. Make sure DSK1 is configured either as
-**Files (FIAD)** pointing to `C:\classic99\DSK1` or as **TI Controller (DSK)**
-pointing to `C:\classic99\TI-MAN.DSK`.
+- Assembly: `TI-MAN_ASM.img`, `TI-MAN_ASM.tfi`, and `TI-MAN_ASM.DSK`
+- BASIC: `TI-MAN_BAS.tfi` and `TI-MAN_BAS.DSK`
 
-The script rebuilds and replaces its outputs from the current BASIC source on
-every normal run. Use `.\bin\run.ps1 -SkipBuild` to launch Classic99 without
-xdt99; this requires the staged `build\TI-MAN.tfi` and an existing `TI-MAN`
-program in DSK1, and skips rebuilding the disk image. Use `-OutputImage` or
-`-FiadDirectory` to choose other paths.
+The `TI-MAN_ASM` and `TI-MAN_BAS` program files are copied to `C:\classic99\DSK2\`. Their disk images `TI-MAN_ASM.DSK` and `TI-MAN_BAS.DSK` are copied to
+`C:\classic99\`. Existing
+unrelated DSK2 files are left untouched. Use `-FiadDirectory` to choose
+another folder for the programs or `-OutputDirectory` for the disk images.
+`-BuildOnly` builds and copies both versions without starting Classic99;
+`-SkipBuild` reuses the existing staged artifacts.
 
-Use **W** to move up, **A** left, **S** down, and **D** right. Each accepted
-move advances all four creatures one turn. The top row labels the score `1UP`
-and the best score `HIGH SCORE`; their digits appear directly below. Lives
-icons sit one row above the bottom of the screen, to the left of the maze.
-**Q** ends the game.
+In Classic99, configure DSK2 as **Files (FIAD)** pointing to
+`C:\classic99\DSK2`.
+The local `conf\classic99.ini` is optional emulator configuration and is not
+needed by TI-Man or its build script. `conf\classic99.ini.example` contains a
+portable DSK2 FIAD example; its relative `.\DSK2\` path resolves from
+Classic99's working directory.
 
-The maze in `TI-Man.bas` uses 22 rows of 17 characters: `#` is a wall, `.` a
-regular pellet (displayed as a small centered dot), `o` a power pellet
-(displayed as a larger centered circle), spaces are open floor, `T` is the
-player start, and one `G` marks the shared spawn for all four ghosts. The
-sprites are identified in order as W (red), X (pink), Y (cyan), and Z (orange).
-Pellets are worth 10 points and power pellets 50. A power pellet makes all four
-ghosts vulnerable for 30 turns; catches in that same power-up score 200, 400,
-1200, then 1600 points. W chases the player, X aims four tiles ahead of the
-player's last move, Y targets beyond the player relative to W, and Z chases
-within eight grid steps or returns toward the shared spawn. These targets are
-calculated directly without scanning the maze for pellets. Open left/right
-edges wrap around to the opposite side.
+## Gameplay
+
+A white gate above the ghost spawn prevents the player from entering the pen
+while allowing ghosts through.
+
+### TI-BASIC
+
+`src\TI-Man.bas` is a numbered program using built-in TI-BASIC. Each accepted
+move advances all four creatures one turn.
+
+The 22-by-17 maze uses `#` for walls, `.` and `o` for regular and power pellets,
+`T` for the player start, and `G` for the shared ghost spawn. W, X, Y, and Z are
+the red, pink, cyan, and orange ghosts. Ghosts cycle through scatter and chase
+phases, using their classic corner targets during scatter. In chase, W targets
+the player, X aims four tiles ahead of the player's last move, Y targets beyond
+the player relative to W, and Z chases when more than eight grid steps away or
+heads toward the bottom-left corner when closer. A power pellet makes ghosts
+vulnerable for 30 turns and gives them a randomized target each turn. These
+targets are calculated without scanning the maze for pellets; open left and
+right edges wrap around.
+The five-digit High Score always stays at least as large as the current Score.
+It is kept for the current run only; built-in TI-BASIC does not provide
+disk-file access.
+
+### Assembly
+
+`src\TI-Man.asm` runs in real time. Each ghost chooses a legal neighboring tile
+closest to its target, avoids reversing unless forced, and breaks ties in
+up/left/down/right order. W targets the player, X aims four tiles ahead, Y
+reflects a point two tiles ahead across W, and Z chases when more than eight
+tiles away or targets the bottom-left corner when closer. Ghosts cycle through
+timed scatter and chase phases, targeting the red, pink, cyan, and orange
+corners during scatter. During the 60-tick power effect, ghosts are blue and
+choose varied legal directions. In its final 12 ticks, they alternate between
+blue and their normal colors every two ticks. Eaten ghosts return to the lair
+and queue at the shared spawn; they are released one at a time after the power
+effect ends and the gate is clear. Head-on position swaps between Pac-Man and
+a ghost also count as collisions. Clearing the maze starts a new level while
+preserving score and lives. High Score never falls below Score. The five-digit
+High Score is kept for the current run only; persistent disk saving is
+temporarily disabled while its DSR file-I/O path is being validated.
 
 ## Compatibility notes
 
-The program is deliberately limited to built-in TI BASIC features:
+TI-BASIC uses built-in features only:
 `CALL CLEAR`, `CALL SCREEN`, `CALL COLOR`, `CALL CHAR`, `CALL HCHAR`,
 `CALL KEY`, `DATA`/`READ`, arrays, and standard string/numeric functions. It
 draws on the 32-column text screen, so no Extended BASIC graphics or
 cartridge-specific routines are needed.
 
-The display uses a black background, solid blue walls, white text, centered
+Both versions use a black background, solid blue walls, white text, centered
 pellet dots and round power-ups, a yellow right-facing open-mouth player
-sprite, and colored ghost sprites with rounder tops and flatter bottoms.
+sprite, and colored ghost sprites with rounder tops and flatter bottoms. The
+assembly version requires a 32 KB memory expansion in Classic99 or on the
+physical TI-99/4A.
 
 ## Ghosts
 
@@ -93,6 +121,17 @@ sprite, and colored ghost sprites with rounder tops and flatter bottoms.
 | Cyan | Bashful "Inky" | Kimagure "Fickle" |
 | Orange | Pokey "Clyde" | Otoboke "Stupid" |
 
+## Score
+
+| Object | Points |
+| --- | --- |
+| . | 10 |
+| o | 50 |
+| 1st Ghost | 200 |
+| 2nd Ghost | 400 |
+| 3rd Ghost | 800 |
+| 4th Ghost | 1600 |
+
 ## Author
 
 - [Simon Charest](mailto:simoncharest@gmail.com), Developer
@@ -102,6 +141,7 @@ sprite, and colored ghost sprites with rounder tops and flatter bottoms.
 - [Visual Studio Code](https://code.visualstudio.com/)
 - [Claude](https://claude.ai/)
 - [TI-BASIC](https://en.wikipedia.org/wiki/TI-BASIC)
+- [Assembly](https://en.wikipedia.org/wiki/TMS9900)
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)
