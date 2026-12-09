@@ -45,8 +45,8 @@ RUN
 
 | Key | Action |
 | --- | --- |
-| W, A, S, D or joystick 2 | Move |
-| N | New game (keeps the High Score) |
+| W, A, S, D or Joystick 2 | Move |
+| N | New game |
 | Q | Quit |
 
 The script requires Python and xdt99 (`xas99.py`, `xbas99.py`, and `xdm99.py`).
@@ -162,7 +162,7 @@ draws on the 32-column text screen, so no Extended BASIC graphics or
 cartridge-specific routines are needed.
 
 Extended BASIC needs the Extended BASIC cartridge and uses its sprites,
-multi-statement lines, `IF … THEN … ELSE`, `DISPLAY AT`, and logical
+multi-statement lines, `IF ï¿½ THEN ï¿½ ELSE`, `DISPLAY AT`, and logical
 operators.
 
 All three versions use a black background, solid blue walls, white text, centered
