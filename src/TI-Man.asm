@@ -119,7 +119,7 @@ CLRSC  BLWP @VSBW
        CLR  @FRAME
        BL   @UPDATEHUD
 
-* Poll the keyboard continuously; movement and ghosts advance every six scans.
+* Poll the keyboard and joystick continuously; movement and ghosts advance every six scans.
 MAIN   LIMI 2
        NOP
        LIMI 0
@@ -132,8 +132,10 @@ KEYWAIT
        JNE  KEYWAIT
        LI   R8,>FF00
        CB   @KCODE,R8
-       JEQ  TICK
-       MOVB @KCODE,R0
+       JNE  KEYIN
+       BL   @READJOY
+       JMP  TICK
+KEYIN  MOVB @KCODE,R0
        SRL  R0,8
        CI   R0,>0057
        JEQ  UPKEY
@@ -198,7 +200,36 @@ NOTWIN
        BL   @UPDATEHUD
        JMP  MAIN
 
-QUIT   JMP  QUIT
+* Q resets the console to the TI title screen through the reset vector.
+QUIT   LIMI 0
+       BLWP @>0000
+
+* Read joystick 2 through the CRU and set DIR for a single direction.
+* Lines are active low: >1000 up, >0800 down, >0400 right, >0200 left
+* (>0100 is fire). Diagonals produce combined bits and leave DIR unchanged.
+READJOY
+       LI   R12,>0024
+       LI   R0,>0700
+       LDCR R0,3
+       LI   R12,>0006
+       STCR R0,5
+       INV  R0
+       ANDI R0,>1E00
+       LI   R1,1
+       CI   R0,>1000
+       JEQ  JOYSET
+       LI   R1,3
+       CI   R0,>0800
+       JEQ  JOYSET
+       LI   R1,2
+       CI   R0,>0400
+       JEQ  JOYSET
+       LI   R1,4
+       CI   R0,>0200
+       JNE  JOYDONE
+JOYSET MOV  R1,@DIR
+JOYDONE
+       B    *R11
 
 * Convert the readable 22 x 17 source map to tile codes and record starts.
 CONVERT
@@ -1386,7 +1417,7 @@ WIN    MOV  R11,@WINLINK
        MOV  @WINLINK,R11
        B    *R11
 
-* Keyboard directions use W/A/S/D, with Q to stop the program.
+* Keyboard directions use W/A/S/D or joystick 2, with Q to stop the program.
 
 COLORS BYTE >F1,>F1,>F1,>F1,>F1,>F1,>F1,>F1
        BYTE >F1,>F1,>F1,>F1,>F1,>F1,>F1,>F1

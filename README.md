@@ -32,7 +32,7 @@ DSK2.TI-MAN_ASM
 OLD DSK2.TI-MAN_BAS
 RUN
 
-# Controls: W, A, S, D to move, Q to quit
+# Controls: W, A, S, D or joystick 2 to move, Q to quit
 ```
 
 The script requires Python and xdt99 (`xas99.py`, `xbas99.py`, and `xdm99.py`).
@@ -139,6 +139,7 @@ physical TI-99/4A.
 ## Technologies
 
 - [Visual Studio Code](https://code.visualstudio.com/)
+- [Copilot](https://copilot.com/)
 - [Claude](https://claude.ai/)
 - [TI-BASIC](https://en.wikipedia.org/wiki/TI-BASIC)
 - [Assembly](https://en.wikipedia.org/wiki/TMS9900)
