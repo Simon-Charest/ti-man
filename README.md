@@ -127,12 +127,12 @@ physical TI-99/4A.
 
 ## Ghosts
 
-| Color | Name (NA) | Name (JP) | Behavior |
-| --- | --- | --- |
-| Red | Shadow "Blinky" | Oikake "Chaser" | Follows directly. |
-| Pink | Speedy "Pinky" | Machibuse "Ambusher" | Chases towards the spot 4 tiles in front. |
-| Cyan | Bashful "Inky" | Kimagure "Fickle" | Aims twice as far from Blinky as a spot two tiles ahead of the player. |
-| Orange | Pokey "Clyde" | Otoboke "Stupid" | Chases directly, when over an 8-Dot radius. |
+| Color  | Name (NA)       | Name (JP)            | Behavior                                                               |
+| ------ | --------------- | -------------------- | ---------------------------------------------------------------------- |
+| Red    | Shadow "Blinky" | Oikake "Chaser"      | Follows directly.                                                      |
+| Pink   | Speedy "Pinky"  | Machibuse "Ambusher" | Chases towards the spot 4 tiles in front.                              |
+| Cyan   | Bashful "Inky"  | Kimagure "Fickle"    | Aims twice as far from Blinky as a spot two tiles ahead of the player. |
+| Orange | Pokey "Clyde"   | Otoboke "Stupid"     | Chases directly, when over an 8-Dot radius.                            |
 
 ## Score
 
