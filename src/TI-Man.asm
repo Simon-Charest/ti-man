@@ -10,6 +10,7 @@
 WORK   EQU  >8300
 KMODE  EQU  >8374
 KCODE  EQU  >8375
+SOUND  EQU  >8400
 
 WALL   EQU  128
 DOT    EQU  136
@@ -118,6 +119,12 @@ CLRSC  BLWP @VSBW
        CLR  @POWER
        CLR  @FRAME
        BL   @UPDATEHUD
+       BL   @SILENCE
+       LI   R0,SFXSTART
+       BLWP @PLAYSFXV
+       BL   @SFXWAIT
+       LI   R0,1
+       MOV  R0,@SIRENON
 
 * Poll the keyboard and joystick continuously; movement and ghosts advance every six scans.
 MAIN   LIMI 2
@@ -126,10 +133,7 @@ MAIN   LIMI 2
        CLR  R9
        MOVB R9,@KMODE
        BLWP @KSCAN
-       LI   R10,4096
-KEYWAIT
-       DEC  R10
-       JNE  KEYWAIT
+       BL   @WAITSND
        LI   R8,>FF00
        CB   @KCODE,R8
        JNE  KEYIN
@@ -202,11 +206,13 @@ NOTWIN
 
 * Q resets the console to the TI title screen through the reset vector.
 QUIT   LIMI 0
+       BL   @SILENCE
        BLWP @>0000
 
 * Read joystick 2 through the CRU and set DIR for a single direction.
 * Lines are active low: >1000 up, >0800 down, >0400 right, >0200 left
 * (>0100 is fire). Diagonals produce combined bits and leave DIR unchanged.
+* A move also clears the console screen-blank timer, as a key press does.
 READJOY
        LI   R12,>0024
        LI   R0,>0700
@@ -228,7 +234,130 @@ READJOY
        CI   R0,>0200
        JNE  JOYDONE
 JOYSET MOV  R1,@DIR
+       CLR  @>83D6
 JOYDONE
+       B    *R11
+
+* Sound engine (TMS9919 at >8400). Tone 1 plays effects from tables; tone 2
+* plays the background siren, or a faster, lower warble while ghosts are blue.
+* SNDSTEP advances both by one sound tick; callers wait about 8 ms between ticks.
+
+* Main-loop delay: four sound ticks, matching the previous 4096-count wait.
+WAITSND
+       LI   R10,4
+WAITSL BLWP @SNDSTEPV
+       LI   R9,1024
+WAITSD DEC  R9
+       JNE  WAITSD
+       DEC  R10
+       JNE  WAITSL
+       B    *R11
+
+* Play the current effect to its end with the siren muted. Uses R9.
+SFXWAIT
+       CLR  @SIRENON
+SFXWL  BLWP @SNDSTEPV
+       LI   R9,1024
+SFXWD  DEC  R9
+       JNE  SFXWD
+       MOV  @SFXPTR,R9
+       JNE  SFXWL
+       B    *R11
+
+* Mute all four sound channels. Uses R1.
+SILENCE
+       LI   R1,>9F00
+       MOVB R1,@SOUND
+       LI   R1,>BF00
+       MOVB R1,@SOUND
+       LI   R1,>DF00
+       MOVB R1,@SOUND
+       LI   R1,>FF00
+       MOVB R1,@SOUND
+       CLR  @SFXPTR
+       CLR  @SIRENON
+       B    *R11
+
+* BLWP @PLAYSFXV with the caller's R0 = effect table. A lower-priority
+* effect does not interrupt a higher-priority one that is still playing.
+PLAYSFX
+       MOV  *R13,R4
+       MOV  *R4+,R1
+       MOV  @SFXPTR,R0
+       JEQ  PLAYSET
+       C    R1,@SFXPRI
+       JLT  PLAYDONE
+PLAYSET
+       MOV  R1,@SFXPRI
+       MOV  R4,@SFXPTR
+       CLR  @SFXLEFT
+PLAYDONE
+       RTWP
+
+SNDSTEP
+       MOV  @SFXPTR,R4
+       JEQ  SNDSIREN
+       DEC  @SFXLEFT
+       JGT  SNDSIREN
+       MOV  *R4+,R1
+       CI   R1,>FFFF
+       JNE  SNDNOTE
+       CLR  @SFXPTR
+       LI   R3,>9F00
+       MOVB R3,@SOUND
+       JMP  SNDSIREN
+SNDNOTE
+       MOV  *R4+,@SFXLEFT
+       MOV  R4,@SFXPTR
+       LI   R3,>9F00
+       MOV  R1,R1
+       JEQ  SNDVOL
+       LI   R2,>8000
+       BL   @SETTONE
+       LI   R3,>9100
+SNDVOL MOVB R3,@SOUND
+SNDSIREN
+       MOV  @SIRENON,R0
+       JNE  SIRPLAY
+       LI   R3,>BF00
+       MOVB R3,@SOUND
+       RTWP
+SIRPLAY
+       INC  @SIRPHASE
+       MOV  @SIRPHASE,R0
+       MOV  @POWER,R1
+       JEQ  SIRNORMAL
+       ANDI R0,>0007
+       SLA  R0,4
+       LI   R1,320
+       S    R0,R1
+       JMP  SIRSET
+SIRNORMAL
+       SRL  R0,1
+       ANDI R0,>001F
+       CI   R0,16
+       JLT  SIRUP
+       NEG  R0
+       AI   R0,31
+SIRUP  SLA  R0,2
+       LI   R1,190
+       S    R0,R1
+SIRSET LI   R2,>A000
+       BL   @SETTONE
+       LI   R3,>B900
+       MOVB R3,@SOUND
+       RTWP
+
+* Write a 10-bit divider in R1 to the tone channel whose latch bits are in R2.
+SETTONE
+       MOV  R1,R3
+       ANDI R3,>000F
+       SWPB R3
+       SOC  R2,R3
+       MOVB R3,@SOUND
+       SRL  R1,4
+       SWPB R1
+       MOVB R1,@SOUND
        B    *R11
 
 * Convert the readable 22 x 17 source map to tile codes and record starts.
@@ -473,6 +602,12 @@ PACCHECK
        AI   R3,10
        MOV  R3,@SCORE
        DEC  @REMAIN
+       LI   R0,SFXCHOMPA
+       INV  @CHOMPSEL
+       JEQ  PACCHOMP
+       LI   R0,SFXCHOMPB
+PACCHOMP
+       BLWP @PLAYSFXV
        JMP  PACCLEAR
 PACPOWER
        CI   R2,POWERP
@@ -481,6 +616,8 @@ PACPOWER
        AI   R3,50
        MOV  R3,@SCORE
        DEC  @REMAIN
+       LI   R0,SFXPOWER
+       BLWP @PLAYSFXV
        LI   R3,60
        MOV  R3,@POWER
        MOV  R2,@POWEROLD
@@ -1022,6 +1159,8 @@ EATSCORE
        A    R1,R0
        MOV  R0,@SCORE
        INC  @EATCOUNT
+       LI   R0,SFXGHOST
+       BLWP @PLAYSFXV
        LI   R0,GHQUEUE
        MOV  R0,@GSTATE(R5)
        CLR  @GHREV(R5)
@@ -1210,12 +1349,17 @@ RELDONE
 
 RESPAWN
        MOV  R11,@RESPAWNL
+       LI   R0,SFXDEATH
+       BLWP @PLAYSFXV
+       BL   @SFXWAIT
        BL   @UPDATEHUD
        MOV  @LIVES,R0
        CI   R0,0
        JGT  RSPCONT
        BL   @GAMEOVER
 RSPCONT
+       LI   R0,1
+       MOV  R0,@SIRENON
        CLR  @DEATH
        MOV  @STARTR,R0
        MOV  R0,@PACR
@@ -1379,12 +1523,17 @@ SDONES MOV  R1,@DIG3
        B    *R11
 
 GAMEOVER
+       BL   @SILENCE
+GAMELOOP
        LI   R0,>018B
        LI   R1,OVERMSG
        LI   R2,9
        BLWP @VMBW
-       JMP  GAMEOVER
+       JMP  GAMELOOP
 WIN    MOV  R11,@WINLINK
+       LI   R0,SFXCLEAR
+       BLWP @PLAYSFXV
+       BL   @SFXWAIT
        LI   R0,>2014
        LI   R1,GHOSTCOLORS
        LI   R2,4
@@ -1414,6 +1563,8 @@ WIN    MOV  R11,@WINLINK
        BL   @DRAWBOARD
        BL   @RELEASEGHOST
        BL   @DRAWACT
+       LI   R0,1
+       MOV  R0,@SIRENON
        MOV  @WINLINK,R11
        B    *R11
 
@@ -1453,6 +1604,63 @@ SCATCOLS
 SQUARES
        DATA 0,1,4,9,16,25,36,49,64,81,100,121
        DATA 144,169,196,225,256,289,324,361,400,441
+
+* Pellet chomp, falling half.
+SFXCHOMPA
+       DATA 1
+       DATA 215,2,256,2,304,2,362,2,430,2
+       DATA >FFFF
+* Pellet chomp, rising half.
+SFXCHOMPB
+       DATA 1
+       DATA 430,2,362,2,304,2,256,2,215,2
+       DATA >FFFF
+* Power pellet: rising arpeggio.
+SFXPOWER
+       DATA 2
+       DATA 285,6,214,6,170,6,143,6,107,10
+       DATA >FFFF
+* Ghost eaten: fast rising sweep.
+SFXGHOST
+       DATA 3
+       DATA 508,1,443,1,385,1,335,1,292,1,254,1
+       DATA 221,1,193,1,168,1,146,1,127,1,111,1
+       DATA 96,1,84,1,73,1,64,1,64,8
+       DATA >FFFF
+* Death: eight falling wobbles, then two low notes.
+SFXDEATH
+       DATA 4
+       DATA 124,2,133,2,143,2,154,2,165,2,178,2
+       DATA 141,2,152,2,163,2,175,2,188,2,202,2
+       DATA 160,2,172,2,185,2,199,2,213,2,229,2
+       DATA 182,2,196,2,210,2,226,2,243,2,261,2
+       DATA 207,2,223,2,239,2,257,2,276,2,296,2
+       DATA 236,2,253,2,272,2,292,2,313,2,336,2
+       DATA 268,2,287,2,309,2,331,2,356,2,382,2
+       DATA 304,2,327,2,351,2,377,2,405,2,434,2
+       DATA 0,10,621,10,0,6,746,16
+       DATA >FFFF
+* Game start jingle.
+SFXSTART
+       DATA 4
+       DATA 214,18,170,18,143,18,107,36,0,4,143,18
+       DATA 127,18,113,18,107,54
+       DATA >FFFF
+* Maze cleared fanfare.
+SFXCLEAR
+       DATA 4
+       DATA 170,14,143,14,107,14,85,14,107,60
+       DATA >FFFF
+
+SNDWS  BSS  32
+SNDSTEPV DATA SNDWS,SNDSTEP
+PLAYSFXV DATA SNDWS,PLAYSFX
+SFXPTR DATA 0
+SFXLEFT DATA 0
+SFXPRI DATA 0
+SIRENON DATA 0
+SIRPHASE DATA 0
+CHOMPSEL DATA 0
 
 DIR    DATA 0
 FRAME  DATA 0

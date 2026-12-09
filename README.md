@@ -98,6 +98,19 @@ preserving score and lives. High Score never falls below Score. The five-digit
 High Score is kept for the current run only; persistent disk saving is
 temporarily disabled while its DSR file-I/O path is being validated.
 
+## Sound
+
+Both versions use original sound effects in the style of the arcade game: a
+start jingle, alternating chomps for pellets, a rising arpeggio for power
+pellets, a fast rising sweep when a ghost is eaten, a falling wobble on death,
+and short tunes for clearing the maze and game over.
+
+- Assembly: writes the TMS9919 sound chip directly. Tone 1 plays effects;
+  tone 2 plays a background siren, which turns into a lower, faster warble
+  while ghosts are blue. Q silences the sound before resetting.
+- TI-BASIC: uses `CALL SOUND`. Each move plays a soft step, or a low warble
+  while ghosts are blue.
+
 ## Compatibility notes
 
 TI-BASIC uses built-in features only:
