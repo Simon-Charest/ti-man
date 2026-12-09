@@ -1,14 +1,14 @@
 # TI-Man
 
-TI-Man is an original maze-chase game for the TI-99/4A, with two versions:
-a turn-based program written in built-in TI-BASIC and a real-time TMS9900
-assembly redevelopment.
+TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
+a turn-based program written in built-in TI-BASIC, a real-time sprite version
+in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
 ## Build and run
 
-Run this from PowerShell in the project folder. It builds both versions,
+Run this from PowerShell in the project folder. It builds all three versions,
 copies them to Classic99's DSK2 folder, and launches Classic99:
 
 ```powershell
@@ -24,6 +24,14 @@ copies them to Classic99's DSK2 folder, and launches Classic99:
 # 2 for Editor/Assembler
 # 5 Run program file
 DSK2.TI-MAN_ASM
+
+# TI Extended BASIC
+# Cartridge -> Apps -> Extended BASIC
+# Options -> CPU Throttling -> System Maximum
+# Press any key to begin
+# 2 for TI Extended BASIC
+OLD DSK2.TI-MAN_XB
+RUN
 
 # TI-BASIC
 # Options -> CPU Throttling -> System Maximum
@@ -41,12 +49,15 @@ installed elsewhere. Build artifacts are staged under `build\`:
 
 - Assembly: `TI-MAN_ASM.img`, `TI-MAN_ASM.tfi`, and `TI-MAN_ASM.DSK`
 - BASIC: `TI-MAN_BAS.tfi` and `TI-MAN_BAS.DSK`
+- Extended BASIC: `TI-MAN_XB.tfi` and `TI-MAN_XB.DSK`
 
-The `TI-MAN_ASM` and `TI-MAN_BAS` program files are copied to `C:\classic99\DSK2\`. Their disk images `TI-MAN_ASM.DSK` and `TI-MAN_BAS.DSK` are copied to
+The `TI-MAN_ASM`, `TI-MAN_BAS`, and `TI-MAN_XB` program files are copied to
+`C:\classic99\DSK2\`. Their disk images `TI-MAN_ASM.DSK`, `TI-MAN_BAS.DSK`,
+and `TI-MAN_XB.DSK` are copied to
 `C:\classic99\`. Existing
 unrelated DSK2 files are left untouched. Use `-FiadDirectory` to choose
 another folder for the programs or `-OutputDirectory` for the disk images.
-`-BuildOnly` builds and copies both versions without starting Classic99;
+`-BuildOnly` builds and copies all three versions without starting Classic99;
 `-SkipBuild` reuses the existing staged artifacts.
 
 In Classic99, configure DSK2 as **Files (FIAD)** pointing to
@@ -80,6 +91,21 @@ The five-digit High Score always stays at least as large as the current Score.
 It is kept for the current run only; built-in TI-BASIC does not provide
 disk-file access.
 
+### TI Extended BASIC
+
+`src\TI-Man.xb` runs in real time on the Extended BASIC cartridge. The player
+and ghosts are sprites, so the maze is drawn once and only eaten pellets are
+redrawn. The player keeps moving in its last direction; a turn pressed early
+is remembered and taken at the next opening. Ghosts follow corridors and, at
+junctions, choose the legal neighbor closest to their target without
+reversing, breaking ties in up/left/down/right order. They use the same chase
+targets as the assembly version, start one at a time from the pen, and cycle
+through scatter and chase phases, reversing at each change. A power pellet
+turns them blue for 40 steps: they reverse, slow to half speed, wander toward
+random targets, and flash white in the last 10 steps. Clearing the maze starts
+a new level with the same score and lives. After Game Over, any key or the
+joystick fire button starts a new game and keeps the High Score; Q quits.
+
 ### Assembly
 
 `src\TI-Man.asm` runs in real time. Each ghost chooses a legal neighboring tile
@@ -100,7 +126,7 @@ temporarily disabled while its DSR file-I/O path is being validated.
 
 ## Sound
 
-Both versions use original sound effects in the style of the arcade game: a
+All three versions use original sound effects in the style of the arcade game: a
 start jingle, alternating chomps for pellets, a rising arpeggio for power
 pellets, a fast rising sweep when a ghost is eaten, a falling wobble on death,
 and short tunes for clearing the maze and game over.
@@ -110,6 +136,8 @@ and short tunes for clearing the maze and game over.
   while ghosts are blue. Q silences the sound before resetting.
 - TI-BASIC: uses `CALL SOUND`. Each move plays a soft step, or a low warble
   while ghosts are blue.
+- Extended BASIC: uses `CALL SOUND`. A siren rises and falls with each step,
+  or warbles low while ghosts are blue, and pellets add a chomp on top.
 
 ## Compatibility notes
 
@@ -119,7 +147,11 @@ TI-BASIC uses built-in features only:
 draws on the 32-column text screen, so no Extended BASIC graphics or
 cartridge-specific routines are needed.
 
-Both versions use a black background, solid blue walls, white text, centered
+Extended BASIC needs the Extended BASIC cartridge and uses its sprites,
+multi-statement lines, `IF … THEN … ELSE`, `DISPLAY AT`, and logical
+operators.
+
+All three versions use a black background, solid blue walls, white text, centered
 pellet dots and round power-ups, a yellow right-facing open-mouth player
 sprite, and colored ghost sprites with rounder tops and flatter bottoms. The
 assembly version requires a 32 KB memory expansion in Classic99 or on the

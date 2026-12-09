@@ -41,6 +41,14 @@ $programs = @(
         BuildImage      = $null
         BuildDiskImage  = Join-Path $buildDirectory 'TI-MAN_BAS.DSK'
         BuildFiadProgram = Join-Path $buildDirectory 'TI-MAN_BAS.tfi'
+    },
+    @{
+        Mode            = 'Extended BASIC'
+        Name            = 'TI-MAN_XB'
+        Source          = Join-Path $projectRoot 'src\TI-Man.xb'
+        BuildImage      = $null
+        BuildDiskImage  = Join-Path $buildDirectory 'TI-MAN_XB.DSK'
+        BuildFiadProgram = Join-Path $buildDirectory 'TI-MAN_XB.tfi'
     }
 )
 
@@ -156,21 +164,21 @@ if (-not $SkipBuild) {
             else {
                 Invoke-Xdt99 -ToolPath $xdtBasic -Arguments @(
                     '-c', $program.Source, '-o', $temporaryProgram
-                ) -Description 'TI BASIC compilation'
+                ) -Description "$($program.Mode) compilation"
                 if (-not (Test-Path -LiteralPath $temporaryProgram -PathType Leaf)) {
-                    throw 'xbas99 did not create the compiled TI BASIC program.'
+                    throw "xbas99 did not create the compiled $($program.Mode) program."
                 }
 
                 Invoke-Xdt99 -ToolPath $xdtDisk -Arguments @(
                     $temporaryDiskImage, '--initialize', '360'
-                ) -Description 'BASIC disk image initialization'
+                ) -Description "$($program.Mode) disk image initialization"
                 Invoke-Xdt99 -ToolPath $xdtDisk -Arguments @(
                     $temporaryDiskImage, '-a', $temporaryProgram, '-n', $program.Name
-                ) -Description 'Adding the BASIC program to the disk image'
+                ) -Description "Adding the $($program.Mode) program to the disk image"
                 Invoke-Xdt99 -ToolPath $xdtDisk -Arguments @(
                     '-T', $temporaryProgram, '-t', '-f', 'PROGRAM',
                     '-n', $program.Name, '-o', $temporaryFiadProgram
-                ) -Description 'BASIC FIAD conversion'
+                ) -Description "$($program.Mode) FIAD conversion"
             }
 
             if ((Get-Item -LiteralPath $temporaryDiskImage).Length -ne 360 * 256) {
