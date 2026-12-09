@@ -168,7 +168,7 @@ physical TI-99/4A.
 | Developer | [Namco](https://en.wikipedia.org/wiki/Namco) |
 | Publishers | Namco (JP/DE) & [Midway Manufacturing](https://en.wikipedia.org/wiki/Midway_Games) (NA/FRA) |
 | Designer | [Toru Iwatani](https://en.wikipedia.org/wiki/T%C5%8Dru_Iwatani) |
-| Programmers | Shigeo Funaki & Shigeichi Ishimura |
+| Programmers | [Shigeo Funaki](https://www.mobygames.com/person/631953/shigeo-funaki/) & [Shigeichi Ishimura](https://www.mobygames.com/person/224338/) |
 | Artist | [Hiroshi Ono](https://en.wikipedia.org/wiki/Hiroshi_Ono_(artist)) |
-| Composers | Shigeichi Ishimura & Toshio Kai |
+| Composers | Shigeichi Ishimura & [Toshio Kai](https://vgdensetsu.net/toshiokai/) |
 | Releases | 1980-05-22 (JP) & 1980-10 (US) |
