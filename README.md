@@ -39,9 +39,15 @@ RUN
 # 1 for TI BASIC
 OLD DSK2.TI-MAN_BAS
 RUN
-
-# Controls: W, A, S, D or joystick 2 to move, Q to quit
 ```
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W, A, S, D or joystick 2 | Move |
+| N | New game (keeps the High Score) |
+| Q | Quit |
 
 The script requires Python and xdt99 (`xas99.py`, `xbas99.py`, and `xdm99.py`).
 It looks for xdt99 in `C:\xdt99` by default; use `-Xdt99Path` if it is
@@ -89,7 +95,8 @@ targets are calculated without scanning the maze for pellets; open left and
 right edges wrap around.
 The five-digit High Score always stays at least as large as the current Score.
 It is kept for the current run only; built-in TI-BASIC does not provide
-disk-file access.
+disk-file access. N starts a new game at any time, and Game Over and the
+cleared-maze screen offer N for a new game or Q to quit.
 
 ### TI Extended BASIC
 
@@ -103,24 +110,31 @@ targets as the assembly version, start one at a time from the pen, and cycle
 through scatter and chase phases, reversing at each change. A power pellet
 turns them blue for 40 steps: they reverse, slow to half speed, wander toward
 random targets, and flash white in the last 10 steps. Clearing the maze starts
-a new level with the same score and lives. After Game Over, any key or the
-joystick fire button starts a new game and keeps the High Score; Q quits.
+a new level with the same score and lives. N starts a new game at any time.
+After Game Over, N or the joystick fire button starts a new game and keeps the
+High Score; Q quits.
 
 ### Assembly
 
-`src\TI-Man.asm` runs in real time. Each ghost chooses a legal neighboring tile
+`src\TI-Man.asm` runs in real time. Like the Extended BASIC version, the
+player and ghosts are hardware sprites: the player faces its direction of
+travel and opens and closes its mouth as it moves, ghosts have eyes, and
+frightened ghosts show a blue scared face. A READY message shows during the
+start jingle, and when the player is caught the ghosts vanish and the mouth
+closes during the death sound. Each ghost chooses a legal neighboring tile
 closest to its target, avoids reversing unless forced, and breaks ties in
 up/left/down/right order. W targets the player, X aims four tiles ahead, Y
 reflects a point two tiles ahead across W, and Z chases when more than eight
 tiles away or targets the bottom-left corner when closer. Ghosts cycle through
 timed scatter and chase phases, targeting the red, pink, cyan, and orange
 corners during scatter. During the 60-tick power effect, ghosts are blue and
-choose varied legal directions. In its final 12 ticks, they alternate between
-blue and their normal colors every two ticks. Eaten ghosts return to the lair
+choose varied legal directions. In its final 12 ticks, they flash between
+blue and white every two ticks. Eaten ghosts return to the lair
 and queue at the shared spawn; they are released one at a time after the power
 effect ends and the gate is clear. Head-on position swaps between Pac-Man and
 a ghost also count as collisions. Clearing the maze starts a new level while
-preserving score and lives. High Score never falls below Score. The five-digit
+preserving score and lives. High Score never falls below Score. N starts a
+new game at any time, including at GAME OVER, and keeps the High Score. The five-digit
 High Score is kept for the current run only; persistent disk saving is
 temporarily disabled while its DSR file-I/O path is being validated.
 
