@@ -161,6 +161,12 @@ TI BASIC uses built-in features only:
 draws on the 32-column text screen, so no Extended BASIC graphics or
 cartridge-specific routines are needed.
 
+TI BASIC keeps the program and its variables in the 16 KB of video memory, and
+a disk controller reserves part of it for file buffers. To leave room, the maze
+is stored as 22 strings of digits rather than a numeric array. If
+`MEMORY FULL` still appears, free two file buffers before loading:
+`CALL FILES(1)`, then `NEW`, then `OLD DSK2.TI-MAN_BAS`.
+
 Extended BASIC needs the Extended BASIC cartridge and uses its sprites,
 multi-statement lines, `IF THEN ELSE`, `DISPLAY AT`, and logical
 operators.
