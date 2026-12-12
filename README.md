@@ -78,7 +78,7 @@ Classic99's working directory.
 A white gate above the ghost spawn prevents the player from entering the pen
 while allowing ghosts through.
 
-### TI BASIC
+### [TI BASIC](https://en.wikipedia.org/wiki/TI_BASIC_(TI_99/4A))
 
 `src\TI-Man.bas` is a numbered program using built-in TI BASIC. Each accepted
 move advances all four creatures one turn.
@@ -98,7 +98,7 @@ It is kept for the current run only; built-in TI BASIC does not provide
 disk-file access. N starts a new game at any time, and Game Over and the
 cleared-maze screen offer N for a new game or Q to quit.
 
-### TI Extended BASIC
+### [TI Extended BASIC](https://en.wikipedia.org/wiki/TI_BASIC_(TI_99/4A)#Extended_BASIC)
 
 `src\TI-Man.xb` runs in real time on the Extended BASIC cartridge. The player
 and ghosts are sprites, so the maze is drawn once and only eaten pellets are
@@ -114,7 +114,7 @@ a new level with the same score and lives. N starts a new game at any time.
 After Game Over, N or the joystick fire button starts a new game and keeps the
 High Score; Q quits.
 
-### Assembly
+### [Assembly](https://en.wikipedia.org/wiki/Assembly_language)
 
 `src\TI-Man.asm` runs in real time. Like the Extended BASIC version, the
 player and ghosts are hardware sprites: the player faces its direction of
@@ -162,7 +162,7 @@ draws on the 32-column text screen, so no Extended BASIC graphics or
 cartridge-specific routines are needed.
 
 Extended BASIC needs the Extended BASIC cartridge and uses its sprites,
-multi-statement lines, `IF � THEN � ELSE`, `DISPLAY AT`, and logical
+multi-statement lines, `IF THEN ELSE`, `DISPLAY AT`, and logical
 operators.
 
 All three versions use a black background, solid blue walls, white text, centered
@@ -191,7 +191,7 @@ physical TI-99/4A.
 | 3rd Ghost | 800 |
 | 4th Ghost | 1600 |
 
-## TI-99/4A
+## [TI-99/4A](https://en.wikipedia.org/wiki/TI-99/4A)
 
 | Specification | Details |
 | --- | --- |
