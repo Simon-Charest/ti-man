@@ -1,7 +1,7 @@
 # TI-Man
 
 TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
-a turn-based program written in built-in TI-BASIC, a real-time sprite version
+a turn-based program written in built-in TI BASIC, a real-time sprite version
 in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
@@ -33,7 +33,7 @@ DSK2.TI-MAN_ASM
 OLD DSK2.TI-MAN_XB
 RUN
 
-# TI-BASIC
+# TI BASIC
 # Options -> CPU Throttling -> System Maximum
 # Press any key to begin
 # 1 for TI BASIC
@@ -78,9 +78,9 @@ Classic99's working directory.
 A white gate above the ghost spawn prevents the player from entering the pen
 while allowing ghosts through.
 
-### TI-BASIC
+### TI BASIC
 
-`src\TI-Man.bas` is a numbered program using built-in TI-BASIC. Each accepted
+`src\TI-Man.bas` is a numbered program using built-in TI BASIC. Each accepted
 move advances all four creatures one turn.
 
 The 22-by-17 maze uses `#` for walls, `.` and `o` for regular and power pellets,
@@ -94,7 +94,7 @@ vulnerable for 30 turns and gives them a randomized target each turn. These
 targets are calculated without scanning the maze for pellets; open left and
 right edges wrap around.
 The five-digit High Score always stays at least as large as the current Score.
-It is kept for the current run only; built-in TI-BASIC does not provide
+It is kept for the current run only; built-in TI BASIC does not provide
 disk-file access. N starts a new game at any time, and Game Over and the
 cleared-maze screen offer N for a new game or Q to quit.
 
@@ -148,14 +148,14 @@ and short tunes for clearing the maze and game over.
 - Assembly: writes the TMS9919 sound chip directly. Tone 1 plays effects;
   tone 2 plays a background siren, which turns into a lower, faster warble
   while ghosts are blue. Q silences the sound before resetting.
-- TI-BASIC: uses `CALL SOUND`. Each move plays a soft step, or a low warble
+- TI BASIC: uses `CALL SOUND`. Each move plays a soft step, or a low warble
   while ghosts are blue.
 - Extended BASIC: uses `CALL SOUND`. A siren rises and falls with each step,
   or warbles low while ghosts are blue, and pellets add a chomp on top.
 
 ## Compatibility notes
 
-TI-BASIC uses built-in features only:
+TI BASIC uses built-in features only:
 `CALL CLEAR`, `CALL SCREEN`, `CALL COLOR`, `CALL CHAR`, `CALL HCHAR`,
 `CALL KEY`, `DATA`/`READ`, arrays, and standard string/numeric functions. It
 draws on the 32-column text screen, so no Extended BASIC graphics or
@@ -191,6 +191,23 @@ physical TI-99/4A.
 | 3rd Ghost | 800 |
 | 4th Ghost | 1600 |
 
+## TI-99/4A
+
+| Specification | Details |
+| --- | --- |
+| Developer | Texas Instruments |
+| Manufacturer | Texas Instruments |
+| Type | Home computer |
+| Released | 1981-06 |
+| Introductory price | 525 USD |
+| Discontinued | 1984-03 |
+| Media | ROM cartridge, cassette, floppy disk |
+| Operating system | TI BASIC |
+| CPU | TMS9900 @ 3 MHz |
+| Memory | 16 KB RAM, 256 bytes scratchpad RAM |
+| Graphics | TMS9918A |
+| Sound | TMS9919 / SN94624 |
+
 ## Author
 
 - [Simon Charest](mailto:simoncharest@gmail.com), Developer
@@ -200,7 +217,7 @@ physical TI-99/4A.
 - [Visual Studio Code](https://code.visualstudio.com/)
 - [Copilot](https://copilot.com/)
 - [Claude](https://claude.ai/)
-- [TI-BASIC](https://en.wikipedia.org/wiki/TI-BASIC)
+- [TI BASIC](https://en.wikipedia.org/wiki/TI BASIC)
 - [Assembly](https://en.wikipedia.org/wiki/TMS9900)
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
