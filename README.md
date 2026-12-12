@@ -2,7 +2,8 @@
 
 TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
 a turn-based program written in built-in TI BASIC, a real-time sprite version
-in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment.
+in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. A fourth
+version in C# runs natively on Windows.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
@@ -73,6 +74,19 @@ needed by TI-Man or its build script. `conf\classic99.ini.example` contains a
 portable DSK2 FIAD example; its relative `.\DSK2\` path resolves from
 Classic99's working directory.
 
+### Windows (C#)
+
+```powershell
+.\bin\build-windows.ps1
+```
+
+This compiles `src\TI-Man.cs` to `build\TI-Man.exe` and starts it; add
+`-BuildOnly` to skip starting it. It uses the C# compiler that comes with the
+.NET Framework 4.x on Windows, so no SDK, Visual Studio, Python, or emulator is
+needed. On Windows, the arrow keys also move, Esc also quits, any connected
+game controller (D-pad or stick) works, and its first button starts a new game
+after Game Over.
+
 ## Gameplay
 
 A white gate above the ghost spawn prevents the player from entering the pen
@@ -138,9 +152,19 @@ new game at any time, including at GAME OVER, and keeps the High Score. The five
 High Score is kept for the current run only; persistent disk saving is
 temporarily disabled while its DSR file-I/O path is being validated.
 
+### Windows (C#)
+
+`src\TI-Man.cs` is a Windows Forms port of the assembly version. It uses the
+same maze, ghost targets, scatter/chase phases, scoring, 8x8 patterns, and
+TMS9918A colours, drawn three screen pixels per TI pixel (scaled up on
+high-DPI displays). The player and ghosts glide smoothly between tiles,
+frightened ghosts move at half speed and flash white near the end, power
+pellets blink, and the walls flash when the maze is cleared. The High Score is
+saved in `%LOCALAPPDATA%\TI-Man\highscore.txt`.
+
 ## Sound
 
-All three versions use original sound effects in the style of the arcade game: a
+All versions use original sound effects in the style of the arcade game: a
 start jingle, alternating chomps for pellets, a rising arpeggio for power
 pellets, a fast rising sweep when a ghost is eaten, a falling wobble on death,
 and short tunes for clearing the maze and game over.
@@ -152,6 +176,9 @@ and short tunes for clearing the maze and game over.
   while ghosts are blue.
 - Extended BASIC: uses `CALL SOUND`. A siren rises and falls with each step,
   or warbles low while ghosts are blue, and pellets add a chomp on top.
+- Windows: a small square-wave synthesizer plays the assembly version's effect
+  tables and siren through the Windows audio output, as two voices like
+  the TMS9919's tone channels.
 
 ## Compatibility notes
 
@@ -225,6 +252,7 @@ physical TI-99/4A.
 - [Claude](https://claude.ai/)
 - [TI BASIC](https://en.wikipedia.org/wiki/TI BASIC)
 - [Assembly](https://en.wikipedia.org/wiki/TMS9900)
+- [C#](https://learn.microsoft.com/en-us/dotnet/csharp/) and Windows Forms
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)
