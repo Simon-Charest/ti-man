@@ -315,8 +315,9 @@ class Game:
         corners = ((0, 16), (0, 0), (21, 16), (21, 0))
         self.ghosts = [Ghost(colours[i], corners[i]) for i in range(4)]
 
+        # data/high_score.txt in the project folder, shared by all PC versions.
         self.high_score_path = os.path.join(
-            os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "TI-Man", "highscore.txt")
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "high_score.txt")
         self.high_score = self.load_high_score()
         self.high_score_dirty = False
         self.new_game()

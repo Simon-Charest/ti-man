@@ -2,10 +2,10 @@
 
 TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
 a turn-based program written in built-in TI BASIC, a real-time sprite version
-in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Five
-more versions run on a PC: one in C# for Windows, one in Python with Pygame, one
-in x86-64 assembly for Windows, one in JavaScript for web browsers, and one in
-Java.
+in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Nine
+more versions run on a PC: C#, VB.NET, Visual Basic 6 and x86-64 assembly for
+Windows, VBScript as a Windows HTML Application, Python with Pygame, JavaScript
+for web browsers, Java, and PHP in a terminal.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
@@ -136,6 +136,65 @@ later, and finds it through `JAVA_HOME` or the `java` on the `PATH`. On any
 system, `java src/TI-Man.java` also runs it straight from the source. The
 controls are the same as the Windows version, without game controller support.
 
+### Windows (VB.NET)
+
+```powershell
+.\scripts\run-vbnet.ps1
+```
+
+This compiles `src\TI-Man-VBNET.vb` into `build\TI-MAN_VBNET.exe` with the
+Visual Basic compiler that ships with the .NET Framework 4.x, and starts it; add
+`-BuildOnly` to skip starting it. It has the same controls as the C# version,
+including game controllers.
+
+### Windows (Visual Basic 6)
+
+```powershell
+.\scripts\run-vb6.ps1
+```
+
+This compiles `src\TI-Man-VB6.vbp` (with its form, `src\TI-Man-VB6.frm`) into
+`build\TI-MAN_VB6.exe` and starts it; add `-BuildOnly` to skip starting it. The
+VB6 compiler is not part of Windows, so the script uses the first one it finds:
+
+- Visual Basic 6.0 (`VB6.EXE /make`), from Visual Basic 6.0 or Visual Studio
+  6.0, or its path passed with `-Vb6`. Compiler errors are written to
+  `build\TI-MAN_VB6.log`.
+- [twinBASIC](https://twinbasic.com/), a VB6-compatible compiler, installed in
+  `%LOCALAPPDATA%\Programs\twinBASIC`, or the path of `twinBASIC.exe` passed with
+  `-TwinBasic`.
+  The script converts the form to a twinBASIC project in `build\twinbasic` and
+  builds it there.
+
+The finished program runs
+on current Windows, which still includes the VB6 runtime. It has the same
+controls as the C# version, including game controllers.
+
+### Windows (VBScript)
+
+```powershell
+.\scripts\run-vbs.ps1
+```
+
+`src\TI-Man.hta` is an HTML Application: double-click it, or use the script,
+and Windows runs it with `mshta.exe`. There is nothing to build or install. It
+has the same controls as the Windows version, without game controller support.
+Microsoft is phasing VBScript out of Windows; while it is still installed (as on
+Windows 11 24H2), this version works.
+
+### PHP (terminal)
+
+```powershell
+.\scripts\run-php.ps1
+```
+
+`src\TI-Man.php` plays in a terminal window at least 40 columns by 26 rows,
+such as Windows Terminal. It needs PHP 8.1 or later. On Windows it uses PHP's
+FFI extension to read keys and play sound, which the script turns on for the
+run; outside the script, run `php -d extension=ffi -d ffi.enable=true
+src/TI-Man.php`. On macOS and Linux, run `php src/TI-Man.php`. It has the same
+keys as the Windows version.
+
 ## Gameplay
 
 A white gate above the ghost spawn prevents the player from entering the pen
@@ -209,13 +268,18 @@ TMS9918A colours, drawn three screen pixels per TI pixel (scaled up on
 high-DPI displays). The player and ghosts glide smoothly between tiles,
 frightened ghosts move at half speed and flash white near the end, power
 pellets blink, and the walls flash when the maze is cleared. The High Score is
-saved in `%LOCALAPPDATA%\TI-Man\highscore.txt`.
+saved in `data\high_score.txt`.
+
+All the PC versions except the browser one share this file: it holds the High
+Score as plain digits. Each version finds it next to its own folder (`..\data`
+from `build\` or `src\`), and creates it on the first new High Score. To reset
+the High Score, delete the file or set it to `0`.
 
 ### Python (Pygame)
 
 `src\TI-Man.py` is a line-for-line port of the Windows version, with the same
 rules, graphics, smooth movement, and controls. It shares the Windows version's
-High Score file; on macOS and Linux the file is `~/TI-Man/highscore.txt`.
+High Score file, on macOS and Linux too.
 
 ### Windows (x86-64 assembly)
 
@@ -243,6 +307,34 @@ has the same rules, graphics, smooth movement, and sound, and shares the same
 High Score file. Java has no built-in game controller support, so it is played
 with the keyboard only.
 
+### Windows (VB.NET)
+
+`src\TI-Man-VBNET.vb` is a line-for-line translation of the C# version into
+VB.NET, with the same graphics, smooth movement, sound, game controller
+support, and High Score file.
+
+### Windows (Visual Basic 6)
+
+`src\TI-Man-VB6.frm` ports the game to Visual Basic 6 with the Windows API: the
+maze is kept in an off-screen GDI bitmap and copied to the window each frame with
+`BitBlt`, and the sprites are drawn over it. It has the same rules, graphics,
+smooth movement, sound, and game controller support as the C# version, and
+shares the same High Score file.
+
+### Windows (VBScript)
+
+`src\TI-Man.hta` is written in VBScript and draws on an HTML canvas. It has the
+same rules, graphics, and smooth movement as the C# version, and shares the
+same High Score file. The window is drawn at 100% scale, so it looks smaller on
+screens with display scaling turned up.
+
+### PHP (terminal)
+
+`src\TI-Man.php` draws the maze with coloured characters, two per tile, and
+moves one tile per step like the TI versions. Walls are blue blocks, the player
+is a yellow block whose mouth faces its direction, and ghosts are coloured
+blocks with eyes. It has the same rules and shares the same High Score file.
+
 ## Sound
 
 All versions use original sound effects in the style of the arcade game: a
@@ -268,6 +360,15 @@ and short tunes for clearing the maze and game over.
   Web Audio, like the Python version.
 - Java: the same two-voice square-wave synthesizer as the C# version, streamed
   through `javax.sound.sampled` from a background thread.
+- VB.NET: the same synthesizer as the C# version.
+- Visual Basic 6: the same two-voice synthesizer, refilling `waveOut` buffers
+  from the frame timer.
+- VBScript: writes each effect and the siren once as WAV files to the temp
+  folder, then plays them with Windows Media Player: effects on one player and
+  the looping siren on another.
+- PHP: renders each effect as a WAV in memory and plays it with Windows'
+  `PlaySound`, which plays one sound at a time, so there is no siren. It is
+  silent on macOS and Linux.
 
 ## Compatibility notes
 
@@ -346,6 +447,8 @@ physical TI-99/4A.
 - [NASM](https://www.nasm.us/) and [MinGW-w64](https://www.mingw-w64.org/) for the x86-64 assembly version
 - [JavaScript](https://developer.mozilla.org/en-US/docs/Web/JavaScript), HTML canvas, and Web Audio
 - [Java](https://dev.java/) and Swing
+- [VB.NET](https://learn.microsoft.com/en-us/dotnet/visual-basic/), Visual Basic 6, and VBScript
+- [PHP](https://www.php.net/)
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)

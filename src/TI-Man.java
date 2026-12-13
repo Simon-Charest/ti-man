@@ -377,11 +377,7 @@ final class TIMan extends JPanel {
         bigFont = new Font("Consolas", Font.BOLD, (int) (TILE * 0.95));
         sound.start();
 
-        String base = System.getenv("LOCALAPPDATA");
-        if (base == null || base.isEmpty()) {
-            base = System.getProperty("user.home");
-        }
-        highScorePath = Paths.get(base, "TI-Man", "highscore.txt");
+        highScorePath = findProjectFolder().resolve("data").resolve("high_score.txt");
         highScore = loadHighScore();
 
         addKeyListener(new KeyAdapter() {
@@ -746,6 +742,30 @@ final class TIMan extends JPanel {
     }
 
     // --- High score file (shared with the C#, Python and x86-64 versions) ---
+
+    // data/high_score.txt in the project folder is shared by all PC versions.
+    // The jar is in build/; run straight from source, Java gives no location,
+    // so look for src/TI-Man.java from the current folder and its parent.
+    private static Path findProjectFolder() {
+        try {
+            java.security.CodeSource source = TIMan.class.getProtectionDomain().getCodeSource();
+            if (source != null && source.getLocation() != null) {
+                Path parent = Paths.get(source.getLocation().toURI()).toAbsolutePath().getParent();
+                if (parent != null && parent.getParent() != null) {
+                    return parent.getParent();
+                }
+            }
+        } catch (Exception e) {
+            // Fall through to the current folder.
+        }
+        Path here = Paths.get("").toAbsolutePath();
+        for (Path p = here; p != null; p = p.getParent()) {
+            if (Files.exists(p.resolve("src").resolve("TI-Man.java"))) {
+                return p;
+            }
+        }
+        return here;
+    }
 
     private int loadHighScore() {
         try {

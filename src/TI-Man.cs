@@ -937,9 +937,9 @@ namespace TIMan
         {
             try
             {
-                string folder = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TI-Man");
-                highScorePath = Path.Combine(folder, "highscore.txt");
+                // data\high_score.txt in the project folder, shared by all PC versions.
+                highScorePath = Path.GetFullPath(Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory, "..", "data", "high_score.txt"));
                 if (File.Exists(highScorePath))
                 {
                     int value;

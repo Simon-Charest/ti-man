@@ -15,7 +15,7 @@
 bits 64
 default rel
 
-extern GetModuleHandleA, GetEnvironmentVariableA, CreateDirectoryA
+extern GetModuleHandleA, GetModuleFileNameA, CreateDirectoryA
 extern CreateFileA, ReadFile, WriteFile, CloseHandle, Sleep, GetTickCount
 extern lstrcpyA, lstrcatA, lstrlenA
 extern RegisterClassExA, CreateWindowExA, DefWindowProcA, PeekMessageA
@@ -141,9 +141,8 @@ maze:
 className   db "TIManAsm", 0
 title       db "TI-Man", 0
 fontName    db "Consolas", 0
-envName     db "LOCALAPPDATA", 0
-dirSuffix   db "\TI-Man", 0
-fileSuffix  db "\highscore.txt", 0
+dirSuffix   db "..\data", 0
+fileSuffix  db "\high_score.txt", 0
 txt1up      db "1UP", 0
 txtHigh     db "HIGH SCORE", 0
 txtReady    db "READY", 0
@@ -1598,16 +1597,32 @@ JoyRead:
 ; %LOCALAPPDATA%\TI-Man\highscore.txt
 ;------------------------------------------------------------------------------
 
+; The high score lives in data\high_score.txt in the project folder, shared by
+; all PC versions. The exe is in build\, so the folder is <exe folder>\..\data.
 InitHighScore:
     FRAME
-    lea rcx, [envName]
+    xor ecx, ecx
     lea rdx, [hsDir]
     mov r8d, 260
-    call GetEnvironmentVariableA
+    call GetModuleFileNameA
     test eax, eax
     jz .done
     cmp eax, 240
     jae .done
+    lea rsi, [hsDir]            ; cut after the last backslash
+    xor edx, edx
+    xor ecx, ecx
+.scan:
+    mov al, [rsi+rcx]
+    test al, al
+    jz .cut
+    inc ecx
+    cmp al, '\'
+    jne .scan
+    mov edx, ecx
+    jmp .scan
+.cut:
+    mov byte [rsi+rdx], 0
     lea rcx, [hsDir]
     lea rdx, [dirSuffix]
     call lstrcatA
