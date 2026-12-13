@@ -2,9 +2,10 @@
 
 TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
 a turn-based program written in built-in TI BASIC, a real-time sprite version
-in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Four
+in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Five
 more versions run on a PC: one in C# for Windows, one in Python with Pygame, one
-in x86-64 assembly for Windows, and one in JavaScript for web browsers.
+in x86-64 assembly for Windows, one in JavaScript for web browsers, and one in
+Java.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
@@ -123,6 +124,18 @@ click, or press a controller's first button to start. The controls are the same
 as the Windows version, except that Q (or Esc) ends the game and returns to the
 start screen, because a web page cannot close its own tab.
 
+### Java
+
+```powershell
+.\scripts\run-java.ps1
+```
+
+This compiles `src\TI-Man.java` with the JDK into `build\TI-MAN_JAVA.jar` and
+starts it; add `-BuildOnly` to skip starting it. It needs a JDK, version 11 or
+later, and finds it through `JAVA_HOME` or the `java` on the `PATH`. On any
+system, `java src/TI-Man.java` also runs it straight from the source. The
+controls are the same as the Windows version, without game controller support.
+
 ## Gameplay
 
 A white gate above the ghost spawn prevents the player from entering the pen
@@ -222,6 +235,14 @@ The game starts from a "PRESS ANY KEY" screen because browsers only allow sound
 after a key press or click. The High Score is kept in the browser's local
 storage, separately from the other PC versions.
 
+### Java
+
+`src\TI-Man.java` is a port of the Python version that uses only Java's
+standard library: Swing for the window and `javax.sound.sampled` for sound. It
+has the same rules, graphics, smooth movement, and sound, and shares the same
+High Score file. Java has no built-in game controller support, so it is played
+with the keyboard only.
+
 ## Sound
 
 All versions use original sound effects in the style of the arcade game: a
@@ -245,6 +266,8 @@ and short tunes for clearing the maze and game over.
   version, refilling `waveOut` buffers from the main loop.
 - JavaScript: renders the same effect tables and siren as square waves with
   Web Audio, like the Python version.
+- Java: the same two-voice square-wave synthesizer as the C# version, streamed
+  through `javax.sound.sampled` from a background thread.
 
 ## Compatibility notes
 
@@ -322,6 +345,7 @@ physical TI-99/4A.
 - [Python](https://www.python.org/) and [Pygame](https://www.pygame.org/)
 - [NASM](https://www.nasm.us/) and [MinGW-w64](https://www.mingw-w64.org/) for the x86-64 assembly version
 - [JavaScript](https://developer.mozilla.org/en-US/docs/Web/JavaScript), HTML canvas, and Web Audio
+- [Java](https://dev.java/) and Swing
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)
