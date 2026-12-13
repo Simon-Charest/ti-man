@@ -25,7 +25,7 @@ copies them to Classic99's DSK2 folder, and launches Classic99:
 # Press any key to begin
 # 2 for Editor/Assembler
 # 5 Run program file
-DSK2.TI-MAN_ASM
+DSK2.TI-MAN_A99
 
 # TI Extended BASIC
 # Cartridge -> Apps -> Extended BASIC
@@ -55,12 +55,12 @@ The script requires Python and xdt99 (`xas99.py`, `xbas99.py`, and `xdm99.py`).
 It looks for xdt99 in `C:\xdt99` by default; use `-Xdt99Path` if it is
 installed elsewhere. Build artifacts are staged under `build\`:
 
-- Assembly: `TI-MAN_ASM.img`, `TI-MAN_ASM.tfi`, and `TI-MAN_ASM.DSK`
+- Assembly: `TI-MAN_A99.img`, `TI-MAN_A99.tfi`, and `TI-MAN_A99.DSK`
 - BASIC: `TI-MAN_BAS.tfi` and `TI-MAN_BAS.DSK`
 - Extended BASIC: `TI-MAN_XB.tfi` and `TI-MAN_XB.DSK`
 
-The `TI-MAN_ASM`, `TI-MAN_BAS`, and `TI-MAN_XB` program files are copied to
-`C:\classic99\DSK2\`. Their disk images `TI-MAN_ASM.DSK`, `TI-MAN_BAS.DSK`,
+The `TI-MAN_A99`, `TI-MAN_BAS`, and `TI-MAN_XB` program files are copied to
+`C:\classic99\DSK2\`. Their disk images `TI-MAN_A99.DSK`, `TI-MAN_BAS.DSK`,
 and `TI-MAN_XB.DSK` are copied to
 `C:\classic99\`. Existing
 unrelated DSK2 files are left untouched. Use `-FiadDirectory` to choose
@@ -81,7 +81,7 @@ Classic99's working directory.
 .\scripts\run-cs.ps1
 ```
 
-This compiles `src\TI-Man.cs` to `build\TI-Man.exe` and starts it; add
+This compiles `src\TI-Man.cs` to `build\TI-MAN_CS.exe` and starts it; add
 `-BuildOnly` to skip starting it. It uses the C# compiler that comes with the
 .NET Framework 4.x on Windows, so no SDK, Visual Studio, Python, or emulator is
 needed. On Windows, the arrow keys also move, Esc also quits, any connected
@@ -106,7 +106,7 @@ controls as the Windows version.
 ```
 
 This assembles `src\TI-Man.asm` with NASM, links it with MinGW-w64 `gcc`
-into `build\TI-Man-x64.exe`, and starts it; add `-BuildOnly` to skip starting
+into `build\TI-MAN_ASM.exe`, and starts it; add `-BuildOnly` to skip starting
 it. Both tools come with WinLibs (`winget install BrechtSanders.WinLibs.POSIX.UCRT`);
 use `-Nasm` or `-Gcc` if they are not on the `PATH`. It has the same controls as
 the Windows version.

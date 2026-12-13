@@ -138,7 +138,7 @@ maze:
     db "#...............#"
     db "#################"
 
-className   db "TIManX64", 0
+className   db "TIManAsm", 0
 title       db "TI-Man", 0
 fontName    db "Consolas", 0
 envName     db "LOCALAPPDATA", 0

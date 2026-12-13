@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $projectRoot 'src\TI-Man.cs'
 $buildDirectory = Join-Path $projectRoot 'build'
-$output = Join-Path $buildDirectory 'TI-Man.exe'
+$output = Join-Path $buildDirectory 'TI-MAN_CS.exe'
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {

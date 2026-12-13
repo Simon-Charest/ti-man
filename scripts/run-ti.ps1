@@ -28,11 +28,11 @@ $fiadDirectoryPath = [System.IO.Path]::GetFullPath($FiadDirectory)
 $programs = @(
     @{
         Mode            = 'Assembly'
-        Name            = 'TI-MAN_ASM'
+        Name            = 'TI-MAN_A99'
         Source          = Join-Path $projectRoot 'src\TI-Man.a99'
-        BuildImage      = Join-Path $buildDirectory 'TI-MAN_ASM.img'
-        BuildDiskImage  = Join-Path $buildDirectory 'TI-MAN_ASM.DSK'
-        BuildFiadProgram = Join-Path $buildDirectory 'TI-MAN_ASM.tfi'
+        BuildImage      = Join-Path $buildDirectory 'TI-MAN_A99.img'
+        BuildDiskImage  = Join-Path $buildDirectory 'TI-MAN_A99.DSK'
+        BuildFiadProgram = Join-Path $buildDirectory 'TI-MAN_A99.tfi'
     },
     @{
         Mode            = 'BASIC'

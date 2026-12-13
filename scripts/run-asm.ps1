@@ -13,8 +13,8 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $projectRoot 'src\TI-Man.asm'
 $buildDirectory = Join-Path $projectRoot 'build'
-$object = Join-Path $buildDirectory 'TI-Man-x64.obj'
-$output = Join-Path $buildDirectory 'TI-Man-x64.exe'
+$object = Join-Path $buildDirectory 'TI-MAN_ASM.obj'
+$output = Join-Path $buildDirectory 'TI-MAN_ASM.exe'
 
 if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
     throw "Source file not found: $source"
