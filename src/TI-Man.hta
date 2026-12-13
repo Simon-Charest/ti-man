@@ -243,8 +243,11 @@ Sub Init()
   Next
 
   ' data\high_score.txt in the project folder, shared by all PC versions.
-  highScorePath = fso.GetParentFolderName(fso.GetParentFolderName( _
-    Replace(unescape(Mid(document.location.pathname, 2)), "/", "\"))) & "\data\high_score.txt"
+  ' In an HTA, location.pathname is a plain Windows path to this file.
+  Dim here
+  here = Replace(document.location.pathname, "/", "\")
+  If Left(here, 1) = "\" And Mid(here, 3, 1) = ":" Then here = Mid(here, 2)
+  highScorePath = fso.GetParentFolderName(fso.GetParentFolderName(here)) & "\data\high_score.txt"
   LoadHighScore
   InitSound
   NewGame

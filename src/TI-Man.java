@@ -744,19 +744,31 @@ final class TIMan extends JPanel {
     // --- High score file (shared with the C#, Python and x86-64 versions) ---
 
     // data/high_score.txt in the project folder is shared by all PC versions.
-    // The jar is in build/; run straight from source, Java gives no location,
-    // so look for src/TI-Man.java from the current folder and its parent.
+    // The jar is in build/ and the source in src/, so the project folder is the
+    // parent of either one's folder. Run straight from source, the class has no
+    // location, but the launcher's command line names the .java file.
     private static Path findProjectFolder() {
         try {
+            Path program = null;
             java.security.CodeSource source = TIMan.class.getProtectionDomain().getCodeSource();
             if (source != null && source.getLocation() != null) {
-                Path parent = Paths.get(source.getLocation().toURI()).toAbsolutePath().getParent();
+                program = Paths.get(source.getLocation().toURI());
+            } else {
+                String command = System.getProperty("sun.java.command", "");
+                int start = command.indexOf(' ');
+                int end = start < 0 ? -1 : command.toLowerCase().indexOf(".java", start);
+                if (end > start) {
+                    program = Paths.get(command.substring(start + 1, end + 5).trim());
+                }
+            }
+            if (program != null) {
+                Path parent = program.toAbsolutePath().getParent();
                 if (parent != null && parent.getParent() != null) {
                     return parent.getParent();
                 }
             }
         } catch (Exception e) {
-            // Fall through to the current folder.
+            // Fall through to searching from the current folder.
         }
         Path here = Paths.get("").toAbsolutePath();
         for (Path p = here; p != null; p = p.getParent()) {
