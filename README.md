@@ -2,9 +2,9 @@
 
 TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
 a turn-based program written in built-in TI BASIC, a real-time sprite version
-in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Three
-more versions run on a PC: one in C# for Windows, one in Python with Pygame, and
-one in x86-64 assembly for Windows.
+in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Four
+more versions run on a PC: one in C# for Windows, one in Python with Pygame, one
+in x86-64 assembly for Windows, and one in JavaScript for web browsers.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
@@ -111,6 +111,18 @@ it. Both tools come with WinLibs (`winget install BrechtSanders.WinLibs.POSIX.UC
 use `-Nasm` or `-Gcc` if they are not on the `PATH`. It has the same controls as
 the Windows version.
 
+### Web browser (JavaScript)
+
+```powershell
+.\scripts\run-js.ps1
+```
+
+This opens `src\TI-Man.html` in the default browser; opening that file directly
+works too, on any system. There is nothing to build or install. Press any key,
+click, or press a controller's first button to start. The controls are the same
+as the Windows version, except that Q (or Esc) ends the game and returns to the
+start screen, because a web page cannot close its own tab.
+
 ## Gameplay
 
 A white gate above the ghost spawn prevents the player from entering the pen
@@ -200,6 +212,16 @@ plays like the C# and Python versions. The board is drawn at the TI's own
 resolution, 152 by 200 pixels, into a frame buffer that GDI scales up with
 sharp pixels. The text uses a Windows font. It shares the same High Score file.
 
+### Web browser (JavaScript)
+
+`src\TI-Man.html` is a single-file browser port with the same
+rules, graphics, smooth movement, and sound as the C# and Python versions. It
+uses no libraries: a canvas for graphics, drawn at TI resolution and scaled up
+with sharp pixels, Web Audio for sound, and the Gamepad API for controllers.
+The game starts from a "PRESS ANY KEY" screen because browsers only allow sound
+after a key press or click. The High Score is kept in the browser's local
+storage, separately from the other PC versions.
+
 ## Sound
 
 All versions use original sound effects in the style of the arcade game: a
@@ -221,6 +243,8 @@ and short tunes for clearing the maze and game over.
   Pygame's mixer, playing effects and the looping siren on two channels.
 - x86-64 assembly: the same two-voice square-wave synthesizer as the C#
   version, refilling `waveOut` buffers from the main loop.
+- JavaScript: renders the same effect tables and siren as square waves with
+  Web Audio, like the Python version.
 
 ## Compatibility notes
 
@@ -297,6 +321,7 @@ physical TI-99/4A.
 - [C#](https://learn.microsoft.com/en-us/dotnet/csharp/) and Windows Forms
 - [Python](https://www.python.org/) and [Pygame](https://www.pygame.org/)
 - [NASM](https://www.nasm.us/) and [MinGW-w64](https://www.mingw-w64.org/) for the x86-64 assembly version
+- [JavaScript](https://developer.mozilla.org/en-US/docs/Web/JavaScript), HTML canvas, and Web Audio
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)

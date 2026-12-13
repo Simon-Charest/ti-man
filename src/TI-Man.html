@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TI-Man</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" aria-label="TI-Man game"></canvas>
+<script>
+// ********************************************************
+// TI-Man: Pac-Man Clone for TI-99/4A (JavaScript version)
+// ********************************************************
+//
+// A browser port of the TI-99/4A game, all in this one page. It uses the
+// same 22-by-17 maze, ghost rules, 8x8 patterns, TMS9918A colours and
+// TMS9919-style sound effects as the other versions, and glides the player and
+// ghosts between tiles. No build step and no libraries: canvas for graphics,
+// Web Audio for sound, the Gamepad API for controllers, localStorage for the
+// High Score.
+
+"use strict";
+
+(() => {
+  // ---------------------------------------------------------------------------
+  // TMS9918A palette and 8x8 patterns
+  // ---------------------------------------------------------------------------
+
+  const BLACK = "#000000";
+  const DARK_BLUE = "#5455ED";
+  const LIGHT_BLUE = "#7D76FC";
+  const CYAN = "#42EBF5";
+  const LIGHT_RED = "#FF7978";
+  const DARK_YELLOW = "#D4C154";
+  const LIGHT_YELLOW = "#E6CE80";
+  const MAGENTA = "#C95BBA";
+  const WHITE = "#FFFFFF";
+
+  const WALL = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+  const DOT = [0x00, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0x00];
+  const POWER = [0x00, 0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x00];
+  const GATE = [0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00];
+  // Player: index 0 closed mouth, 1-4 open mouth facing up/right/down/left.
+  const PLAYER = [
+    [0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C],
+    [0x00, 0x62, 0xE3, 0xF7, 0xDF, 0xFF, 0x7E, 0x3C],
+    [0x3C, 0x7E, 0xEE, 0xF8, 0xF0, 0xF8, 0x7E, 0x3C],
+    [0x3C, 0x7E, 0xFF, 0xDF, 0xF7, 0xE3, 0x62, 0x00],
+    [0x3C, 0x7E, 0x77, 0x1F, 0x0F, 0x1F, 0x7E, 0x3C],
+  ];
+  const GHOST = [0x3C, 0x7E, 0xDB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
+  const SCARED = [0x3C, 0x7E, 0xFF, 0xDB, 0xFF, 0xA5, 0xDB, 0xFF];
+
+  // ---------------------------------------------------------------------------
+  // Maze and rules
+  // ---------------------------------------------------------------------------
+
+  const MAZE = [
+    "#################",
+    "#.......#.......#",
+    "#o##.##.#.##.##o#",
+    "#.##.##.#.##.##.#",
+    "#...............#",
+    "#.##.#.###.#.##.#",
+    "#....#..#..#....#",
+    "####.## # ##.####",
+    "   #.#     #.#   ",
+    "####.# #-# #.####",
+    "    .  #G#  .    ",
+    "####.# ### #.####",
+    "   #.#     #.#   ",
+    "####.# ### #.####",
+    "#.......#.......#",
+    "#.##.##.#.##.##.#",
+    "#o.#....T....#.o#",
+    "##.#.#.###.#.#.##",
+    "#....#..#..#....#",
+    "#.#####.#.#####.#",
+    "#...............#",
+    "#################",
+  ];
+  const ROWS = MAZE.length;
+  const COLS = MAZE[0].length;
+  const EMPTY = 0, WALL_CELL = 1, DOT_CELL = 2, POWER_CELL = 3, GATE_CELL = 4;
+
+  // The screen in TI pixels: a one-tile border, two HUD rows and a lives row.
+  const SCREEN_W = (COLS + 2) * 8;
+  const SCREEN_H = (ROWS + 3) * 8;
+  const BOARD_X = 8, BOARD_Y = 16;
+
+  const STEP_MS = 140;
+  const FRIGHT_STEPS = 40, FLASH_STEPS = 10;
+  // Up, right, down, left; ghosts break ties in up/left/down/right order.
+  const DR = [0, -1, 0, 1, 0];
+  const DC = [0, 0, 1, 0, -1];
+  const TIE_ORDER = [1, 4, 3, 2];
+  // Scatter/chase phase lengths in steps; even phases scatter, then chase forever.
+  const PHASE_STEPS = [20, 60, 20, 60, 15, 60, 15];
+
+  const TITLE = 0, READY = 1, PLAYING = 2, DYING = 3, CLEARED = 4, GAME_OVER = 5;
+  const PEN = 0, EXITING = 1, ACTIVE = 2;
+
+  // ---------------------------------------------------------------------------
+  // Sound: effect tables of (divider, ticks) pairs after a priority, as in the
+  // assembly versions. Frequency = 111861 / divider; one tick is 8 ms.
+  // ---------------------------------------------------------------------------
+
+  const CHOMP1 = [1, 215, 2, 256, 2, 304, 2, 362, 2, 430, 2];
+  const CHOMP2 = [1, 430, 2, 362, 2, 304, 2, 256, 2, 215, 2];
+  const POWER_UP = [2, 285, 6, 214, 6, 170, 6, 143, 6, 107, 10];
+  const GHOST_EATEN = [3, 508, 1, 443, 1, 385, 1, 335, 1, 292, 1, 254, 1, 221, 1, 193, 1,
+    168, 1, 146, 1, 127, 1, 111, 1, 96, 1, 84, 1, 73, 1, 64, 1, 64, 8];
+  const DEATH = [4,
+    124, 2, 133, 2, 143, 2, 154, 2, 165, 2, 178, 2,
+    141, 2, 152, 2, 163, 2, 175, 2, 188, 2, 202, 2,
+    160, 2, 172, 2, 185, 2, 199, 2, 213, 2, 229, 2,
+    182, 2, 196, 2, 210, 2, 226, 2, 243, 2, 261, 2,
+    207, 2, 223, 2, 239, 2, 257, 2, 276, 2, 296, 2,
+    236, 2, 253, 2, 272, 2, 292, 2, 313, 2, 336, 2,
+    268, 2, 287, 2, 309, 2, 331, 2, 356, 2, 382, 2,
+    304, 2, 327, 2, 351, 2, 377, 2, 405, 2, 434, 2,
+    0, 10, 621, 10, 0, 6, 746, 16];
+  const START = [4, 214, 18, 170, 18, 143, 18, 107, 36, 0, 4, 143, 18, 127, 18, 113, 18, 107, 54];
+  const CLEAR = [4, 170, 14, 143, 14, 107, 14, 85, 14, 107, 60];
+  const GAME_OVER_TUNE = [4, 427, 38, 570, 38, 854, 88];
+
+  const TICK_MS = 8;
+  const CLOCK = 111861;
+
+  function durationMs(effect) {
+    let ticks = 0;
+    for (let i = 2; i < effect.length; i += 2) ticks += effect[i];
+    return ticks * TICK_MS;
+  }
+
+  // Two voices like the TMS9919's tone channels: effects and the siren. Each
+  // effect and both siren cycles are rendered once as square waves; the siren
+  // loops on its own voice and is muted while long effects play.
+  class Sound {
+    constructor() {
+      this.ctx = null;
+      this.buffers = new Map();
+      this.fxSource = null;
+      this.fxPriority = 0;
+      this.fxUntil = 0;
+      this.sirenMode = 0;
+      this.sirenPlaying = 0;
+      this.sirenSource = null;
+    }
+
+    // Browsers only allow sound after a key press or click.
+    unlock() {
+      if (!this.ctx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        try {
+          this.ctx = new AudioContext();
+        } catch (e) {
+          return;
+        }
+        this.sirens = { 1: this.siren(false), 2: this.siren(true) };
+      }
+      if (this.ctx.state === "suspended") this.ctx.resume();
+    }
+
+    render(notes, volume) {
+      const rate = this.ctx.sampleRate;
+      const perTick = Math.round(rate * TICK_MS / 1000);
+      let length = 0;
+      for (const [, ticks] of notes) length += perTick * ticks;
+      const buffer = this.ctx.createBuffer(1, Math.max(length, 1), rate);
+      const data = buffer.getChannelData(0);
+      let phase = 0, i = 0;
+      for (const [freq, ticks] of notes) {
+        for (let n = perTick * ticks; n > 0; n--, i++) {
+          if (freq > 0) {
+            data[i] = phase < 0.5 ? volume : -volume;
+            phase += freq / rate;
+            if (phase >= 1) phase -= 1;
+          }
+        }
+      }
+      return buffer;
+    }
+
+    siren(fright) {
+      const notes = [];
+      if (fright) {
+        for (let p = 0; p < 8; p++) notes.push([CLOCK / (320 - (p << 4)), 1]);
+      } else {
+        for (let p = 0; p < 64; p++) {
+          let r = (p >> 1) & 31;
+          if (r >= 16) r = 31 - r;
+          notes.push([CLOCK / (190 - (r << 2)), 1]);
+        }
+      }
+      return this.render(notes, 0.05);
+    }
+
+    // Start an effect unless a higher-priority one is still playing.
+    play(effect) {
+      if (!this.ctx) return;
+      const now = performance.now();
+      if (now < this.fxUntil && effect[0] < this.fxPriority) return;
+      let buffer = this.buffers.get(effect);
+      if (!buffer) {
+        const notes = [];
+        for (let i = 1; i < effect.length; i += 2) {
+          notes.push([effect[i] === 0 ? 0 : CLOCK / effect[i], effect[i + 1]]);
+        }
+        buffer = this.render(notes, 0.16);
+        this.buffers.set(effect, buffer);
+      }
+      this.stopEffect();
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.ctx.destination);
+      source.start();
+      this.fxSource = source;
+      this.fxPriority = effect[0];
+      this.fxUntil = now + durationMs(effect);
+    }
+
+    stopEffect() {
+      if (this.fxSource) {
+        try { this.fxSource.stop(); } catch (e) { /* already ended */ }
+        this.fxSource = null;
+      }
+    }
+
+    setSiren(mode) {
+      this.sirenMode = mode;
+    }
+
+    silence() {
+      this.stopEffect();
+      this.fxUntil = 0;
+      this.sirenMode = 0;
+    }
+
+    // Keep the siren in step with the current mode; long effects mute it.
+    update() {
+      if (!this.ctx) return;
+      let mode = this.sirenMode;
+      if (performance.now() < this.fxUntil && this.fxPriority >= 4) mode = 0;
+      if (mode === this.sirenPlaying) return;
+      if (this.sirenSource) {
+        this.sirenSource.stop();
+        this.sirenSource = null;
+      }
+      if (mode) {
+        const source = this.ctx.createBufferSource();
+        source.buffer = this.sirens[mode];
+        source.loop = true;
+        source.connect(this.ctx.destination);
+        source.start();
+        this.sirenSource = source;
+      }
+      this.sirenPlaying = mode;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Actors
+  // ---------------------------------------------------------------------------
+
+  class Actor {
+    constructor() {
+      this.r = 0; this.c = 0; this.dir = 0;
+      this.fromR = 0; this.fromC = 0;
+      this.moveStart = 0; this.moveMs = 1;
+    }
+
+    place(r, c) {
+      this.r = r; this.c = c;
+      this.fromR = r; this.fromC = c;
+      this.moveStart = 0;
+    }
+
+    moveTo(r, c, now, ms) {
+      this.fromR = this.r; this.fromC = this.c;
+      if (Math.abs(c - this.c) > 1) this.fromC = c; // The tunnel wraps without gliding across the screen.
+      this.r = r; this.c = c;
+      this.moveStart = now; this.moveMs = ms;
+    }
+
+    progress(now) {
+      const t = (now - this.moveStart) / this.moveMs;
+      return t < 0 ? 0 : t > 1 ? 1 : t;
+    }
+
+    position(now) {
+      const t = this.progress(now);
+      return [this.fromC + (this.c - this.fromC) * t, this.fromR + (this.r - this.fromR) * t];
+    }
+  }
+
+  class Ghost extends Actor {
+    constructor(colour, corner) {
+      super();
+      this.colour = colour;
+      [this.cornerR, this.cornerC] = corner;
+      this.state = PEN;
+      this.frightened = false;
+      this.releaseStep = 0;
+      this.prevR = 0; this.prevC = 0;
+    }
+  }
+
+  const reverse = (d) => (d === 0 ? 0 : ((d + 1) % 4) + 1);
+  const wrapCol = (c) => (c < 0 ? COLS - 1 : c >= COLS ? 0 : c);
+  const randInt = (n) => Math.floor(Math.random() * n);
+
+  // ---------------------------------------------------------------------------
+  // The game
+  // ---------------------------------------------------------------------------
+
+  class Game {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      // The board is drawn at TI resolution, then scaled up with sharp pixels.
+      this.board = document.createElement("canvas");
+      this.board.width = SCREEN_W;
+      this.board.height = SCREEN_H;
+      this.boardCtx = this.board.getContext("2d");
+      this.patterns = new Map();
+      this.sound = new Sound();
+
+      this.map = Array.from({ length: ROWS }, () => new Array(COLS).fill(EMPTY));
+      this.player = new Actor();
+      const colours = [LIGHT_RED, MAGENTA, CYAN, DARK_YELLOW];
+      const corners = [[0, 16], [0, 0], [21, 16], [21, 0]];
+      this.ghosts = colours.map((colour, i) => new Ghost(colour, corners[i]));
+
+      this.highScore = this.loadHighScore();
+      this.score = 0;
+      this.lives = 3;
+      this.wantDir = 0;
+      this.face = 2;
+      this.chompToggle = false;
+      this.padFireWasDown = false;
+      this.loadMaze();
+      this.resetActors();
+      this.phase = TITLE;
+
+      this.resize();
+      window.addEventListener("resize", () => this.resize());
+      window.addEventListener("keydown", (e) => this.onKey(e));
+      canvas.addEventListener("pointerdown", () => this.onStartInput());
+      requestAnimationFrame((t) => this.frame(t));
+    }
+
+    // Whole-number scaling: 3 screen pixels per TI pixel when it fits.
+    resize() {
+      const dpr = window.devicePixelRatio || 1;
+      const fit = Math.min(window.innerWidth / SCREEN_W, window.innerHeight / SCREEN_H);
+      const cssScale = Math.max(1, Math.min(3, Math.floor(fit)));
+      this.scale = Math.max(1, Math.round(cssScale * dpr));
+      this.canvas.width = SCREEN_W * this.scale;
+      this.canvas.height = SCREEN_H * this.scale;
+      this.canvas.style.width = (this.canvas.width / dpr) + "px";
+      this.canvas.style.height = (this.canvas.height / dpr) + "px";
+    }
+
+    // --- Setup ---
+
+    newGame() {
+      this.sound.unlock();
+      this.score = 0;
+      this.lives = 3;
+      this.loadMaze();
+      this.resetActors();
+      this.startReady(START);
+    }
+
+    loadMaze() {
+      this.remaining = 0;
+      const codes = { "#": WALL_CELL, ".": DOT_CELL, "o": POWER_CELL, "-": GATE_CELL };
+      MAZE.forEach((line, r) => {
+        [...line].forEach((ch, c) => {
+          const cell = codes[ch] || EMPTY;
+          if (ch === "T") { this.startR = r; this.startC = c; }
+          if (ch === "G") { this.spawnR = r; this.spawnC = c; }
+          if (cell === DOT_CELL || cell === POWER_CELL) this.remaining++;
+          this.map[r][c] = cell;
+        });
+      });
+    }
+
+    resetActors() {
+      this.player.place(this.startR, this.startC);
+      this.player.dir = 0;
+      this.wantDir = 0;
+      this.face = 2;
+      this.stepCount = 0;
+      this.frightLeft = 0;
+      this.eatCount = 0;
+      this.modeIndex = 0;
+      this.modeLeft = PHASE_STEPS[0];
+      this.ghosts.forEach((g, i) => {
+        g.place(this.spawnR, this.spawnC);
+        g.prevR = this.spawnR; g.prevC = this.spawnC;
+        g.dir = 1;
+        g.state = PEN;
+        g.frightened = false;
+        g.releaseStep = i * 8;
+      });
+    }
+
+    startReady(jingle) {
+      this.phase = READY;
+      this.sound.silence();
+      let ms = 1200;
+      if (jingle) {
+        this.sound.play(jingle);
+        ms = durationMs(jingle) + 150;
+      }
+      this.phaseUntil = performance.now() + ms;
+    }
+
+    // --- Main loop ---
+
+    frame(now) {
+      this.readGamepad();
+      this.update(now);
+      this.sound.update();
+      this.draw(now);
+      requestAnimationFrame((t) => this.frame(t));
+    }
+
+    update(now) {
+      if (this.phase === READY) {
+        if (now >= this.phaseUntil) {
+          this.phase = PLAYING;
+          this.nextStep = now;
+          this.sound.setSiren(1);
+        }
+      } else if (this.phase === PLAYING) {
+        // Catch up at most a few steps if the tab was busy.
+        for (let n = 0; n < 3 && this.phase === PLAYING && now >= this.nextStep; n++) {
+          this.nextStep += STEP_MS;
+          this.step(this.nextStep - STEP_MS);
+        }
+        if (now >= this.nextStep) this.nextStep = now + STEP_MS;
+      } else if (this.phase === DYING) {
+        if (now >= this.phaseUntil) {
+          this.lives--;
+          if (this.lives <= 0) {
+            this.phase = GAME_OVER;
+            this.sound.silence();
+            this.sound.play(GAME_OVER_TUNE);
+            this.saveHighScore();
+          } else {
+            this.resetActors();
+            this.startReady(null);
+          }
+        }
+      } else if (this.phase === CLEARED) {
+        if (now >= this.phaseUntil) {
+          this.loadMaze();
+          this.resetActors();
+          this.startReady(null);
+        }
+      }
+    }
+
+    step(now) {
+      this.stepCount++;
+      this.updateMode();
+      if (this.frightLeft > 0 && --this.frightLeft === 0) {
+        for (const g of this.ghosts) g.frightened = false;
+        this.sound.setSiren(1);
+      }
+
+      const oldR = this.player.r, oldC = this.player.c;
+      this.movePlayer(now);
+      if (this.collide(-1, -1)) return;
+      this.moveGhosts(now);
+      if (this.collide(oldR, oldC)) return;
+      this.releaseGhosts();
+
+      if (this.remaining === 0) {
+        this.phase = CLEARED;
+        this.sound.silence();
+        this.sound.play(CLEAR);
+        this.phaseUntil = performance.now() + durationMs(CLEAR) + 600;
+      }
+    }
+
+    updateMode() {
+      if (this.modeIndex >= PHASE_STEPS.length) return;
+      if (--this.modeLeft > 0) return;
+      this.modeIndex++;
+      if (this.modeIndex < PHASE_STEPS.length) this.modeLeft = PHASE_STEPS[this.modeIndex];
+      // Ghosts reverse when the phase changes.
+      for (const g of this.ghosts) {
+        if (g.state === ACTIVE && !g.frightened) g.dir = reverse(g.dir);
+      }
+    }
+
+    get scatter() {
+      return this.modeIndex < PHASE_STEPS.length && this.modeIndex % 2 === 0;
+    }
+
+    cell(r, c) {
+      if (r < 0 || r >= ROWS) return WALL_CELL;
+      return this.map[r][wrapCol(c)];
+    }
+
+    playerOpen(r, c) {
+      const cell = this.cell(r, c);
+      return cell !== WALL_CELL && cell !== GATE_CELL;
+    }
+
+    movePlayer(now) {
+      const p = this.player;
+      const w = this.wantDir;
+      if (w && this.playerOpen(p.r + DR[w], p.c + DC[w])) p.dir = w;
+      const d = p.dir;
+      if (!d) return;
+      const r = p.r + DR[d], c = wrapCol(p.c + DC[d]);
+      if (!this.playerOpen(r, c)) return;
+      p.moveTo(r, c, now, STEP_MS);
+      this.face = d;
+
+      const cell = this.map[r][c];
+      if (cell === DOT_CELL) {
+        this.map[r][c] = EMPTY;
+        this.remaining--;
+        this.addScore(10);
+        this.chompToggle = !this.chompToggle;
+        this.sound.play(this.chompToggle ? CHOMP1 : CHOMP2);
+      } else if (cell === POWER_CELL) {
+        this.map[r][c] = EMPTY;
+        this.remaining--;
+        this.addScore(50);
+        this.frightLeft = FRIGHT_STEPS;
+        this.eatCount = 0;
+        for (const g of this.ghosts) {
+          if (g.state !== PEN) {
+            g.frightened = true;
+            g.dir = reverse(g.dir);
+          }
+        }
+        this.sound.play(POWER_UP);
+        this.sound.setSiren(2);
+      }
+    }
+
+    moveGhosts(now) {
+      this.ghosts.forEach((g, index) => {
+        g.prevR = g.r; g.prevC = g.c;
+        if (g.state === PEN) return;
+        if (g.state === EXITING) {
+          g.moveTo(g.r - 1, g.c, now, STEP_MS);
+          if (g.r < this.spawnR - 1) {
+            g.state = ACTIVE;
+            g.dir = 4;
+          }
+          return;
+        }
+        // Frightened ghosts move at half speed.
+        if (g.frightened && this.stepCount & 1) return;
+
+        const [tr, tc] = this.target(g, index);
+        const back = reverse(g.dir);
+        let best = 0, bestDist = Infinity;
+        for (const allowBack of [false, true]) {
+          for (const d of TIE_ORDER) {
+            if (d === back && !allowBack) continue;
+            const r = g.r + DR[d], c = wrapCol(g.c + DC[d]);
+            const cell = this.cell(r, c);
+            if (cell === WALL_CELL || cell === GATE_CELL) continue;
+            const dist = (tr - r) ** 2 + (tc - c) ** 2;
+            if (dist < bestDist) { best = d; bestDist = dist; }
+          }
+          if (best) break;
+        }
+        if (!best) return;
+        g.dir = best;
+        g.moveTo(g.r + DR[best], wrapCol(g.c + DC[best]), now, g.frightened ? 2 * STEP_MS : STEP_MS);
+      });
+    }
+
+    target(g, index) {
+      if (g.frightened) return [randInt(ROWS), randInt(COLS)];
+      if (this.scatter) return [g.cornerR, g.cornerC];
+      const p = this.player;
+      const d = p.dir || this.face;
+      const red = this.ghosts[0];
+      switch (index) {
+        case 0: // Red chases the player.
+          return [p.r, p.c];
+        case 1: // Pink aims four tiles ahead.
+          return [p.r + 4 * DR[d], p.c + 4 * DC[d]];
+        case 2: { // Cyan reflects red across a point two tiles ahead.
+          const ar = p.r + 2 * DR[d], ac = p.c + 2 * DC[d];
+          return [2 * ar - red.r, 2 * ac - red.c];
+        }
+        default: // Orange chases from far away and retreats to its corner when close.
+          if ((p.r - g.r) ** 2 + (p.c - g.c) ** 2 > 64) return [p.r, p.c];
+          return [g.cornerR, g.cornerC];
+      }
+    }
+
+    releaseGhosts() {
+      if (this.frightLeft > 0) return;
+      if (this.ghosts.some((g) => g.state === EXITING)) return; // One at a time through the gate.
+      const g = this.ghosts.find((x) => x.state === PEN && this.stepCount >= x.releaseStep);
+      if (g) g.state = EXITING;
+    }
+
+    // Same tile, or (after the ghosts move) the player and a ghost swapped head-on.
+    collide(oldR, oldC) {
+      const p = this.player;
+      for (const g of this.ghosts) {
+        if (g.state === PEN) continue;
+        const hit = (g.r === p.r && g.c === p.c) ||
+          (g.r === oldR && g.c === oldC && g.prevR === p.r && g.prevC === p.c);
+        if (!hit) continue;
+        if (g.frightened) {
+          this.addScore(200 << Math.min(this.eatCount, 3));
+          this.eatCount++;
+          g.frightened = false;
+          g.state = PEN;
+          g.place(this.spawnR, this.spawnC);
+          g.prevR = this.spawnR; g.prevC = this.spawnC;
+          g.releaseStep = this.stepCount + 8;
+          this.sound.play(GHOST_EATEN);
+          continue;
+        }
+        this.phase = DYING;
+        this.sound.silence();
+        this.sound.play(DEATH);
+        this.phaseUntil = performance.now() + durationMs(DEATH) + 400;
+        return true;
+      }
+      return false;
+    }
+
+    addScore(points) {
+      this.score += points;
+      if (this.score > this.highScore) this.highScore = this.score;
+    }
+
+    // --- High score, kept in the browser ---
+
+    loadHighScore() {
+      try {
+        return parseInt(localStorage.getItem("ti-man-highscore"), 10) || 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    saveHighScore() {
+      try {
+        localStorage.setItem("ti-man-highscore", String(this.highScore));
+      } catch (e) {
+        // Storage can be unavailable (private browsing, file:// restrictions).
+      }
+    }
+
+    // --- Input ---
+
+    onStartInput() {
+      if (this.phase === TITLE) this.newGame();
+      else this.sound.unlock();
+    }
+
+    onKey(e) {
+      const dirs = {
+        KeyW: 1, ArrowUp: 1, KeyD: 2, ArrowRight: 2,
+        KeyS: 3, ArrowDown: 3, KeyA: 4, ArrowLeft: 4,
+      };
+      if (this.phase === TITLE) {
+        if (e.code !== "KeyQ" && e.code !== "Escape") this.newGame();
+        e.preventDefault();
+        return;
+      }
+      this.sound.unlock();
+      if (e.code in dirs) {
+        this.wantDir = dirs[e.code];
+      } else if (e.code === "KeyN") {
+        this.newGame();
+      } else if (e.code === "KeyQ" || e.code === "Escape") {
+        // A page cannot close its own tab, so Q ends the game and returns to the title.
+        this.saveHighScore();
+        this.sound.silence();
+        this.loadMaze();
+        this.resetActors();
+        this.phase = TITLE;
+      } else {
+        return;
+      }
+      e.preventDefault();
+    }
+
+    // The first connected controller: D-pad or stick, single directions only.
+    readGamepad() {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pad = Array.from(pads).find((x) => x && x.connected);
+      if (!pad) return;
+      const pressed = (i) => pad.buttons[i] && pad.buttons[i].pressed;
+      const fire = pressed(0);
+      if (fire && !this.padFireWasDown && (this.phase === GAME_OVER || this.phase === TITLE)) this.newGame();
+      this.padFireWasDown = fire;
+
+      let x = 0, y = 0;
+      if (pressed(12)) y = -1;
+      else if (pressed(13)) y = 1;
+      if (pressed(14)) x = -1;
+      else if (pressed(15)) x = 1;
+      if (!x && !y && pad.axes.length >= 2) {
+        const ax = pad.axes[0], ay = pad.axes[1];
+        x = ax < -0.5 ? -1 : ax > 0.5 ? 1 : 0;
+        y = ay < -0.5 ? -1 : ay > 0.5 ? 1 : 0;
+      }
+      if (x && y) return; // Diagonals leave the direction unchanged.
+      if (y < 0) this.wantDir = 1;
+      else if (x > 0) this.wantDir = 2;
+      else if (y > 0) this.wantDir = 3;
+      else if (x < 0) this.wantDir = 4;
+    }
+
+    // --- Drawing ---
+
+    pattern(rows, colour) {
+      const key = rows.join(",") + colour;
+      let image = this.patterns.get(key);
+      if (!image) {
+        image = document.createElement("canvas");
+        image.width = 8;
+        image.height = 8;
+        const g = image.getContext("2d");
+        g.fillStyle = colour;
+        rows.forEach((bits, y) => {
+          for (let x = 0; x < 8; x++) if (bits & (0x80 >> x)) g.fillRect(x, y, 1, 1);
+        });
+        this.patterns.set(key, image);
+      }
+      return image;
+    }
+
+    blit(rows, colour, col, row) {
+      this.boardCtx.drawImage(this.pattern(rows, colour),
+        Math.round(BOARD_X + col * 8), Math.round(BOARD_Y + row * 8));
+    }
+
+    draw(now) {
+      const b = this.boardCtx;
+      b.fillStyle = BLACK;
+      b.fillRect(0, 0, SCREEN_W, SCREEN_H);
+
+      // Walls flash white while the cleared-maze fanfare plays.
+      const wallColour = this.phase === CLEARED && Math.floor(now / 250) & 1 ? WHITE : LIGHT_BLUE;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = this.map[r][c];
+          if (cell === WALL_CELL) this.blit(WALL, wallColour, c, r);
+          else if (cell === DOT_CELL) this.blit(DOT, WHITE, c, r);
+          else if (cell === POWER_CELL) {
+            // Power pellets blink during play.
+            if (!(this.phase === PLAYING && Math.floor(now / 200) & 1)) this.blit(POWER, WHITE, c, r);
+          } else if (cell === GATE_CELL) this.blit(GATE, WHITE, c, r);
+        }
+      }
+
+      if (this.phase !== DYING && this.phase !== CLEARED && this.phase !== GAME_OVER) {
+        for (const g of [...this.ghosts].reverse()) {
+          const [x, y] = g.position(now);
+          if (g.frightened) {
+            const flash = this.frightLeft <= FLASH_STEPS && this.frightLeft % 2 === 0;
+            this.blit(SCARED, flash ? WHITE : DARK_BLUE, x, y);
+          } else {
+            this.blit(GHOST, g.colour, x, y);
+          }
+        }
+      }
+
+      if (this.phase !== GAME_OVER) {
+        const [x, y] = this.player.position(now);
+        let frame = this.face;
+        const t = this.player.progress(now);
+        if (this.phase === DYING || (this.phase === PLAYING && t >= 0.5 && t < 1)) frame = 0;
+        this.blit(PLAYER[frame], LIGHT_YELLOW, x, y);
+      }
+
+      // Spare lives along the bottom.
+      for (let i = 0; i < Math.min(this.lives - 1, 5); i++) this.blit(PLAYER[4], LIGHT_YELLOW, i * 2, ROWS);
+
+      // Scale the TI-resolution board up with sharp pixels, then add the text.
+      const g = this.ctx;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(this.board, 0, 0, this.canvas.width, this.canvas.height);
+      this.drawHud();
+      if (this.phase === TITLE) {
+        this.drawCentered("PRESS ANY KEY", LIGHT_YELLOW, this.spawnR + 2);
+      } else if (this.phase === READY) {
+        this.drawCentered("READY", LIGHT_YELLOW, this.spawnR + 2);
+      } else if (this.phase === GAME_OVER) {
+        this.drawCentered("GAME OVER", LIGHT_RED, this.spawnR + 2);
+        this.drawCentered("N: NEW GAME", WHITE, this.spawnR + 4);
+      }
+    }
+
+    font(size) {
+      return "bold " + Math.round(size) + "px Consolas, 'Courier New', monospace";
+    }
+
+    drawHud() {
+      const g = this.ctx;
+      const t = 8 * this.scale;
+      const centre = this.canvas.width / 2;
+      g.font = this.font(t * 0.7);
+      g.textBaseline = "top";
+      g.textAlign = "left";
+      g.fillStyle = LIGHT_RED;
+      g.fillText("1UP", t, t / 8);
+      g.fillStyle = WHITE;
+      g.fillText(String(this.score).padStart(5, "0"), t, t - t / 8);
+      g.textAlign = "center";
+      g.fillStyle = LIGHT_RED;
+      g.fillText("HIGH SCORE", centre, t / 8);
+      g.fillStyle = WHITE;
+      g.fillText(String(this.highScore).padStart(5, "0"), centre, t - t / 8);
+    }
+
+    drawCentered(text, colour, row) {
+      const g = this.ctx;
+      const t = 8 * this.scale;
+      g.font = this.font(t * 0.95);
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      const width = g.measureText(text).width;
+      const cx = this.canvas.width / 2;
+      const cy = (2 + row) * t + t / 2;
+      g.fillStyle = BLACK;
+      g.fillRect(cx - width / 2 - 4, cy - t / 2, width + 8, t);
+      g.fillStyle = colour;
+      g.fillText(text, cx, cy);
+    }
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (window.tiMan) window.tiMan.saveHighScore();
+  });
+  window.tiMan = new Game(document.getElementById("screen"));
+})();
+</script>
+</body>
+</html>
