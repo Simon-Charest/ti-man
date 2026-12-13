@@ -29,7 +29,7 @@ $programs = @(
     @{
         Mode            = 'Assembly'
         Name            = 'TI-MAN_ASM'
-        Source          = Join-Path $projectRoot 'src\TI-Man.asm'
+        Source          = Join-Path $projectRoot 'src\TI-Man.a99'
         BuildImage      = Join-Path $buildDirectory 'TI-MAN_ASM.img'
         BuildDiskImage  = Join-Path $buildDirectory 'TI-MAN_ASM.DSK'
         BuildFiadProgram = Join-Path $buildDirectory 'TI-MAN_ASM.tfi'

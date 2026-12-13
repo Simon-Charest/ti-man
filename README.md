@@ -2,8 +2,9 @@
 
 TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
 a turn-based program written in built-in TI BASIC, a real-time sprite version
-in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Two more
-versions run on a PC: one in C# for Windows and one in Python with Pygame.
+in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Three
+more versions run on a PC: one in C# for Windows, one in Python with Pygame, and
+one in x86-64 assembly for Windows.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
@@ -98,6 +99,18 @@ python -m pip install pygame
 Linux; outside PowerShell, run `python3 src/TI-Man.py`. It has the same
 controls as the Windows version.
 
+### Windows (x86-64 assembly)
+
+```powershell
+.\scripts\run-asm.ps1
+```
+
+This assembles `src\TI-Man.asm` with NASM, links it with MinGW-w64 `gcc`
+into `build\TI-Man-x64.exe`, and starts it; add `-BuildOnly` to skip starting
+it. Both tools come with WinLibs (`winget install BrechtSanders.WinLibs.POSIX.UCRT`);
+use `-Nasm` or `-Gcc` if they are not on the `PATH`. It has the same controls as
+the Windows version.
+
 ## Gameplay
 
 A white gate above the ghost spawn prevents the player from entering the pen
@@ -141,7 +154,7 @@ High Score; Q quits.
 
 ### [Assembly](https://en.wikipedia.org/wiki/Assembly_language)
 
-`src\TI-Man.asm` runs in real time. Like the Extended BASIC version, the
+`src\TI-Man.a99` runs in real time. Like the Extended BASIC version, the
 player and ghosts are hardware sprites: the player faces its direction of
 travel and opens and closes its mouth as it moves, ghosts have eyes, and
 frightened ghosts show a blue scared face. A READY message shows during the
@@ -179,6 +192,14 @@ saved in `%LOCALAPPDATA%\TI-Man\highscore.txt`.
 rules, graphics, smooth movement, and controls. It shares the Windows version's
 High Score file; on macOS and Linux the file is `~/TI-Man/highscore.txt`.
 
+### Windows (x86-64 assembly)
+
+`src\TI-Man.asm` is a native Windows port in x86-64 assembly that calls
+the Win32 API directly, with no runtime beyond the C library start-up code. It
+plays like the C# and Python versions. The board is drawn at the TI's own
+resolution, 152 by 200 pixels, into a frame buffer that GDI scales up with
+sharp pixels. The text uses a Windows font. It shares the same High Score file.
+
 ## Sound
 
 All versions use original sound effects in the style of the arcade game: a
@@ -198,6 +219,8 @@ and short tunes for clearing the maze and game over.
   the TMS9919's tone channels.
 - Python: renders the same effect tables and siren as square waves with
   Pygame's mixer, playing effects and the looping siren on two channels.
+- x86-64 assembly: the same two-voice square-wave synthesizer as the C#
+  version, refilling `waveOut` buffers from the main loop.
 
 ## Compatibility notes
 
@@ -273,6 +296,7 @@ physical TI-99/4A.
 - [Assembly](https://en.wikipedia.org/wiki/TMS9900)
 - [C#](https://learn.microsoft.com/en-us/dotnet/csharp/) and Windows Forms
 - [Python](https://www.python.org/) and [Pygame](https://www.pygame.org/)
+- [NASM](https://www.nasm.us/) and [MinGW-w64](https://www.mingw-w64.org/) for the x86-64 assembly version
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)
