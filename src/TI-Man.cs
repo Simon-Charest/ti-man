@@ -6,7 +6,7 @@
 // ghost rules, 8x8 patterns, TMS9918A colours and TMS9919-style sound effects
 // as the assembly version, and glides the player and ghosts between tiles.
 // Written in C# 5 so it builds with the C# compiler that ships with the
-// .NET Framework 4.x on Windows (see bin\build-windows.ps1).
+// .NET Framework 4.x on Windows (see scripts\run-cs.ps1).
 
 using System;
 using System.Collections.Generic;

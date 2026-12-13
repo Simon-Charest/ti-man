@@ -2,19 +2,19 @@
 
 TI-Man is an original maze-chase game for the TI-99/4A, with three versions:
 a turn-based program written in built-in TI BASIC, a real-time sprite version
-in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. A fourth
-version in C# runs natively on Windows.
+in TI Extended BASIC, and a real-time TMS9900 assembly redevelopment. Two more
+versions run on a PC: one in C# for Windows and one in Python with Pygame.
 
 ![TI-Man gameplay screenshot](img/ti-man.png)
 
 ## Build and run
 
-Run this from PowerShell in the project folder. It builds all three versions,
+Run this from PowerShell in the project folder. It builds the three TI-99/4A versions,
 copies them to Classic99's DSK2 folder, and launches Classic99:
 
 ```powershell
-# Windows
-.\bin\build.ps1
+# PowerShell
+.\scripts\run-ti.ps1
 
 # TI-99/4A
 
@@ -64,7 +64,7 @@ and `TI-MAN_XB.DSK` are copied to
 `C:\classic99\`. Existing
 unrelated DSK2 files are left untouched. Use `-FiadDirectory` to choose
 another folder for the programs or `-OutputDirectory` for the disk images.
-`-BuildOnly` builds and copies all three versions without starting Classic99;
+`-BuildOnly` builds and copies the three versions without starting Classic99;
 `-SkipBuild` reuses the existing staged artifacts.
 
 In Classic99, configure DSK2 as **Files (FIAD)** pointing to
@@ -77,7 +77,7 @@ Classic99's working directory.
 ### Windows (C#)
 
 ```powershell
-.\bin\build-windows.ps1
+.\scripts\run-cs.ps1
 ```
 
 This compiles `src\TI-Man.cs` to `build\TI-Man.exe` and starts it; add
@@ -86,6 +86,17 @@ This compiles `src\TI-Man.cs` to `build\TI-Man.exe` and starts it; add
 needed. On Windows, the arrow keys also move, Esc also quits, any connected
 game controller (D-pad or stick) works, and its first button starts a new game
 after Game Over.
+
+### Python (Pygame)
+
+```powershell
+python -m pip install pygame
+.\scripts\run-py.ps1
+```
+
+`src\TI-Man.py` needs Python 3 and Pygame 2, and runs on Windows, macOS, and
+Linux; outside PowerShell, run `python3 src/TI-Man.py`. It has the same
+controls as the Windows version.
 
 ## Gameplay
 
@@ -162,6 +173,12 @@ frightened ghosts move at half speed and flash white near the end, power
 pellets blink, and the walls flash when the maze is cleared. The High Score is
 saved in `%LOCALAPPDATA%\TI-Man\highscore.txt`.
 
+### Python (Pygame)
+
+`src\TI-Man.py` is a line-for-line port of the Windows version, with the same
+rules, graphics, smooth movement, and controls. It shares the Windows version's
+High Score file; on macOS and Linux the file is `~/TI-Man/highscore.txt`.
+
 ## Sound
 
 All versions use original sound effects in the style of the arcade game: a
@@ -179,6 +196,8 @@ and short tunes for clearing the maze and game over.
 - Windows: a small square-wave synthesizer plays the assembly version's effect
   tables and siren through the Windows audio output, as two voices like
   the TMS9919's tone channels.
+- Python: renders the same effect tables and siren as square waves with
+  Pygame's mixer, playing effects and the looping siren on two channels.
 
 ## Compatibility notes
 
@@ -198,7 +217,7 @@ Extended BASIC needs the Extended BASIC cartridge and uses its sprites,
 multi-statement lines, `IF THEN ELSE`, `DISPLAY AT`, and logical
 operators.
 
-All three versions use a black background, solid blue walls, white text, centered
+All versions use a black background, solid blue walls, white text, centered
 pellet dots and round power-ups, a yellow right-facing open-mouth player
 sprite, and colored ghost sprites with rounder tops and flatter bottoms. The
 assembly version requires a 32 KB memory expansion in Classic99 or on the
@@ -253,6 +272,7 @@ physical TI-99/4A.
 - [TI BASIC](https://en.wikipedia.org/wiki/TI BASIC)
 - [Assembly](https://en.wikipedia.org/wiki/TMS9900)
 - [C#](https://learn.microsoft.com/en-us/dotnet/csharp/) and Windows Forms
+- [Python](https://www.python.org/) and [Pygame](https://www.pygame.org/)
 - [PowerShell](https://learn.microsoft.com/en-us/powershell/)
 - [Classic99](https://harmlesslion.com/software/classic99/)
 - [GitHub](https://github.com/Simon-Charest/ti-man)

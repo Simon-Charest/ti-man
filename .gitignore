@@ -1,2 +1,4 @@
-/build/
-/conf/classic99.ini
+__pycache__/
+build/
+conf/classic99.ini
+*.lnk
