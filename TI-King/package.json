@@ -1,0 +1,16 @@
+{
+  "name": "ti-king",
+  "version": "0.1.0",
+  "description": "TI-King: a 1-4 player battle royale maze-chase game in the TI-99/4A style, played in the browser over the internet",
+  "private": true,
+  "license": "MIT",
+  "author": "Simon Charest",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node test/test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

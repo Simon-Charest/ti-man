@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TI-King</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    color: #fff;
+    font: 14px Consolas, "Courier New", monospace;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+  #bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    height: 36px;
+  }
+  #bar b {
+    color: #E6CE80;
+    letter-spacing: 2px;
+  }
+  #bar button {
+    font: inherit;
+    color: #fff;
+    background: #5455ED;
+    border: 0;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  #bar button:hover {
+    background: #7D76FC;
+  }
+  #status.offline {
+    color: #FC5554;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" aria-label="TI-King game"></canvas>
+<div id="bar">
+  <span id="status" class="offline">Connecting</span>
+  <span>Room <b id="code">----</b></span>
+  <button id="copy" type="button">Copy link</button>
+  <button id="new" type="button">New room</button>
+</div>
+<script src="/shared/game.js"></script>
+<script src="/client.js"></script>
+</body>
+</html>

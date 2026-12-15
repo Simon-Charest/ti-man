@@ -1,0 +1,25 @@
+# systemd unit for the TI-King server.
+# Copy to /etc/systemd/system/ti-king.service, adjust the paths and user, then:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now ti-king
+
+[Unit]
+Description=TI-King game server
+After=network.target
+
+[Service]
+Type=simple
+User=ti-king
+WorkingDirectory=/opt/ti-king
+ExecStart=/usr/bin/node /opt/ti-king/server/server.js
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
