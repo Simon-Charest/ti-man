@@ -23,6 +23,42 @@ const open = (ch) => ch !== "#" && ch !== "-";
 const at = (r, c) => (r < 0 || r >= G.ROWS ? "#" : G.MAZE[r][(c + G.COLS) % G.COLS]);
 const inPen = (r, c) => G.MAZE[r][c] === "G";
 
+function startServer() {
+  const port = 39000 + Math.floor(Math.random() * 1000);
+  const server = spawn(process.execPath, [path.join(__dirname, "..", "server", "server.js")], {
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  return new Promise((resolve) => server.stdout.once("data", () => resolve({ port, server })));
+}
+
+function connectTo(port) {
+  const connect = () => new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const inbox = [];
+    const waiters = [];
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      inbox.push(msg);
+      for (const w of [...waiters]) if (w.test(msg)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(msg); }
+    };
+    ws.wait = (test, ms = 5000) => {
+      const found = inbox.find(test);
+      if (found) { inbox.splice(inbox.indexOf(found), 1); return Promise.resolve(found); }
+      return new Promise((res, rej) => {
+        const w = { test, resolve: res };
+        waiters.push(w);
+        setTimeout(() => rej(new Error("timed out waiting")), ms);
+      });
+    };
+    ws.json = (obj) => ws.send(JSON.stringify(obj));
+    ws.inbox = inbox;
+    ws.onopen = () => resolve(ws);
+    ws.onerror = reject;
+  });
+  return connect();
+}
+
 (async () => {
   await test("maze rows are all the same width", () => {
     for (const row of G.MAZE) assert.strictEqual(row.length, G.COLS);
@@ -121,42 +157,14 @@ const inPen = (r, c) => G.MAZE[r][c] === "G";
       console.log("     (skipped: needs Node 22 or later)");
       return;
     }
-    const port = 39000 + Math.floor(Math.random() * 1000);
-    const server = spawn(process.execPath, [path.join(__dirname, "..", "server", "server.js")], {
-      env: { ...process.env, PORT: String(port), HOST: "127.0.0.1" },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    await new Promise((resolve) => server.stdout.once("data", resolve));
+    const { port, server } = await startServer();
+    const connect = () => connectTo(port);
     try {
       const page = await fetch(`http://127.0.0.1:${port}/`);
       assert.strictEqual(page.status, 200);
       assert.ok((await page.text()).includes("<title>TI-King</title>"));
       assert.strictEqual((await fetch(`http://127.0.0.1:${port}/../server/server.js`)).status, 404);
       assert.strictEqual((await fetch(`http://127.0.0.1:${port}/shared/game.js`)).status, 200);
-
-      const connect = () => new Promise((resolve, reject) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
-        const inbox = [];
-        const waiters = [];
-        ws.onmessage = (e) => {
-          const msg = JSON.parse(e.data);
-          inbox.push(msg);
-          for (const w of [...waiters]) if (w.test(msg)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(msg); }
-        };
-        ws.wait = (test, ms = 5000) => {
-          const found = inbox.find(test);
-          if (found) { inbox.splice(inbox.indexOf(found), 1); return Promise.resolve(found); }
-          return new Promise((res, rej) => {
-            const w = { test, resolve: res };
-            waiters.push(w);
-            setTimeout(() => rej(new Error("timed out waiting")), ms);
-          });
-        };
-        ws.json = (obj) => ws.send(JSON.stringify(obj));
-        ws.inbox = inbox;
-        ws.onopen = () => resolve(ws);
-        ws.onerror = reject;
-      });
 
       // Browser A makes a room and brings two local players.
       const a = await connect();
@@ -202,6 +210,53 @@ const inPen = (r, c) => G.MAZE[r][c] === "G";
       assert.ok(!dropped.players.find((p) => p.slot === 2).alive);
       a.close();
       c.close();
+    } finally {
+      server.kill();
+    }
+  });
+
+  await test("server: matchmaking, private rooms and the next-game queue", async () => {
+    if (typeof WebSocket === "undefined") {
+      console.log("     (skipped: needs Node 22 or later)");
+      return;
+    }
+    const { port, server } = await startServer();
+    const hello = async (id, extra = {}) => {
+      const ws = await connectTo(port);
+      ws.json({ t: "hello", id, ...extra });
+      ws.room = (await ws.wait((m) => m.t === "welcome")).room;
+      return ws;
+    };
+    try {
+      // Browsers without a link gather in the same open room.
+      const a = await hello("aaaaaaaaaaaa");
+      a.json({ t: "join", dev: "key:0" });
+      await a.wait((m) => m.t === "room" && m.slots[0].mine && m.open);
+      const b = await hello("bbbbbbbbbbbb");
+      assert.strictEqual(b.room, a.room, "matched into the open room");
+
+      // "New room" makes a private room, which matchmaking never fills.
+      const p = await hello("pppppppppppp", { new: true });
+      assert.notStrictEqual(p.room, a.room);
+      assert.strictEqual((await p.wait((m) => m.t === "room")).open, false);
+      const c = await hello("cccccccccccc");
+      assert.strictEqual(c.room, a.room, "matched past the private room");
+
+      // A plays alone; B presses during the game and is queued.
+      a.json({ t: "start" });
+      await b.wait((m) => m.t === "room" && m.playing);
+      b.json({ t: "join", dev: "pad:0" });
+      const queued = await b.wait((m) => m.t === "room" && m.queued.includes("pad:0"));
+      assert.ok(!queued.slots.some((s) => s.mine), "no slot during the game");
+
+      // While that room plays, a newcomer gets a fresh open room.
+      const d = await hello("dddddddddddd");
+      assert.ok(d.room !== a.room && d.room !== p.room);
+
+      // A leaves: the game ends after the grace period and B takes the slot.
+      a.close();
+      await b.wait((m) => m.t === "room" && !m.playing && m.slots.some((s) => s.mine && s.dev === "pad:0"), 15000);
+      for (const ws of [b, c, d, p]) ws.close();
     } finally {
       server.kill();
     }

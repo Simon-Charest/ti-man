@@ -20,12 +20,13 @@
   // ---------------------------------------------------------------------------
 
   const BLACK = "#000000";
-  const MEDIUM_GREEN = "#21C842";
   const LIGHT_GREEN = "#5EDC78";
   const DARK_BLUE = "#5455ED";
   const LIGHT_BLUE = "#7D76FC";
   const MEDIUM_RED = "#FC5554";
+  const LIGHT_RED = "#FF7978";
   const CYAN = "#42EBF5";
+  const DARK_YELLOW = "#D4C154";
   const LIGHT_YELLOW = "#E6CE80";
   const MAGENTA = "#C95BBA";
   const GRAY = "#CCCCCC";
@@ -33,7 +34,8 @@
 
   const PLAYER_COLOURS = [LIGHT_YELLOW, MAGENTA, CYAN, MEDIUM_RED];
   const PLAYER_NAMES = ["YELLOW", "PINK", "CYAN", "RED"];
-  const GHOST_COLOURS = [GRAY, MEDIUM_GREEN, LIGHT_GREEN, WHITE];
+  // The classic four: red, pink, cyan and orange (dark yellow is the TI's closest orange).
+  const GHOST_COLOURS = [LIGHT_RED, MAGENTA, CYAN, DARK_YELLOW];
 
   const WALL_BITS = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
   const DOT_BITS = [0x00, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00, 0x00];
@@ -318,6 +320,11 @@
     }
   }
 
+  // "#new" asks for a new private room instead of matchmaking.
+  function wantsNewRoom() {
+    return location.hash.toLowerCase() === "#new";
+  }
+
   function hashRoom() {
     const code = location.hash.slice(1).toUpperCase();
     return /^[A-Z]{4}$/.test(code) ? code : "";
@@ -384,7 +391,7 @@
       this.ws = ws;
       ws.onopen = () => {
         this.retries = 0;
-        this.send({ t: "hello", id: this.id, room: this.code });
+        this.send({ t: "hello", id: this.id, room: this.code, new: !this.code && wantsNewRoom() });
       };
       ws.onmessage = (e) => {
         let msg;
@@ -444,7 +451,7 @@
       let text = "Connecting";
       if (this.connected && this.room) {
         const mine = this.mySlots().length;
-        if (this.room.playing) text = mine ? "Playing" : "Watching";
+        if (this.room.playing) text = mine ? "Playing" : this.queued().length ? "In the next game" : "Watching";
         else text = mine ? "In lobby" : "Join with a key or controller";
       }
       this.statusEl.textContent = text;
@@ -458,7 +465,12 @@
 
     newRoom() {
       try { sessionStorage.removeItem("ti-king-id"); } catch (e) { /* no storage */ }
-      location.href = location.origin + location.pathname;
+      location.hash = "new";
+      location.reload();
+    }
+
+    queued() {
+      return this.room && this.room.queued ? this.room.queued : [];
     }
 
     // --- Slots and devices ---
@@ -475,13 +487,14 @@
       return this.room.slots.findIndex((s) => s.mine && s.dev === dev);
     }
 
-    // A direction from a key set or a controller: steer its player, or join.
+    // A direction from a key set or a controller: steer its player, or join
+    // (during somebody else's game, that queues for the next one).
     deviceDirection(dev, d) {
       if (!this.room) return;
       const slot = this.slotOf(dev);
       if (slot >= 0) {
         if (this.room.playing) this.send({ t: "dir", slot, d });
-      } else if (!this.room.playing) {
+      } else if (!this.queued().includes(dev)) {
         this.send({ t: "join", dev });
       }
     }
@@ -727,7 +740,9 @@
         this.text("ROUND " + s.round, GRAY, COLS + 1, row, 0.7, "right");
       }
       if (s && !this.mySlots().some((slot) => s.players.some((p) => p.slot === slot))) {
-        this.text("WATCHING", LIGHT_GREEN, (COLS + 2) / 2, row, 0.7, "center");
+        const waiting = this.queued().length;
+        this.text(waiting ? "YOU PLAY NEXT GAME" : "WATCHING - PRESS A KEY TO PLAY NEXT",
+          LIGHT_GREEN, (COLS + 2) / 2, row, 0.6, "center");
       }
     }
 
@@ -757,7 +772,7 @@
         return;
       }
       this.banner("TI-KING", LIGHT_YELLOW, 4, 1.6);
-      this.banner("ROOM " + this.code, WHITE, 6);
+      this.banner((this.room.open ? "OPEN ROOM " : "PRIVATE ROOM ") + this.code, WHITE, 6);
       if (this.room.lastKing >= 0) {
         this.banner("LAST TI-KING: " + PLAYER_NAMES[this.room.lastKing], PLAYER_COLOURS[this.room.lastKing], 8, 0.7);
       }

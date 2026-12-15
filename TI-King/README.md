@@ -30,9 +30,12 @@ It is a separate game from TI-Man, in the same repository.
 
 ## Rooms and players
 
-Each game takes place in a **room** with a four-letter code. Opening the site
-creates a room; share the link (for example `https://ti-king.slcti.ca/#BCDF`)
-so others can join it. A room has 4 player slots, filled from any mix of:
+Each game takes place in a **room** with a four-letter code. Opening
+<https://ti-king.slcti.ca/> joins the next available game: the open room with
+the most players waiting in its lobby, or a new open room if none is free.
+A link with a code (for example `https://ti-king.slcti.ca/#BCDF`) goes to that
+room, and **New room** makes a private room that strangers are never sent to;
+share its link so others can join it. A room has 4 player slots, filled from any mix of:
 
 - the 4 key sets on one keyboard,
 - up to 4 USB controllers,
@@ -40,7 +43,8 @@ so others can join it. A room has 4 player slots, filled from any mix of:
 
 Every browser talks to the server, even when all four players share one
 computer. Players join only **in the lobby, between games**. Anyone who arrives
-during a game watches it and can join the next one. A player who leaves during
+during a game watches it; pressing a key or controller button there queues
+that player, who gets a slot automatically when the game ends. A player who leaves during
 a game is out for the rest of it; a connection that drops comes back to its
 slot if it reconnects within 8 seconds. If only one player is left, that
 player is the TI-King.

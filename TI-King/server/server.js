@@ -3,10 +3,12 @@
 // ********************************************************
 //
 // Serves the browser client and runs every game. Each browser opens one
-// WebSocket to /ws and joins a room by its four-letter code; it can bring up
-// to four local players (key sets or controllers). A room holds four player
-// slots in all. Players join only in the lobby, between games; anyone who
-// arrives during a game watches until it ends.
+// WebSocket to /ws and joins a room: the one in its link, a new private one,
+// or (with neither) the open room with the most players waiting in its lobby.
+// A browser can bring up to four local players (key sets or controllers); a
+// room holds four player slots in all. Players take slots only in the lobby,
+// between games; anyone who asks during a game watches it and is queued for
+// the next one.
 //
 //   PORT  port to listen on (default 9940)
 //   HOST  address to listen on (default 127.0.0.1; 0.0.0.0 for the LAN)
@@ -90,10 +92,13 @@ function newId() {
 }
 
 class Room {
-  constructor(code) {
+  // open: matchmaking may send new browsers here.
+  constructor(code, open) {
     this.code = code;
+    this.open = open;
     this.clients = new Map(); // id -> { id, conn, connected, dropTimer }
     this.slots = new Array(MAX_PLAYERS).fill(null); // { client: id, dev }
+    this.queue = []; // { client: id, dev }, asked during a game, in order
     this.match = null;
     this.loop = null;
     this.lastState = null;
@@ -131,6 +136,7 @@ class Room {
 
   remove(client) {
     this.clients.delete(client.id);
+    this.queue = this.queue.filter((q) => q.client !== client.id);
     this.slots.forEach((s, slot) => {
       if (!s || s.client !== client.id) return;
       if (this.match) this.match.drop(slot);
@@ -171,17 +177,49 @@ class Room {
   }
 
   join(client, dev) {
-    if (this.playing) return;
     if (this.slots.some((s) => s && s.client === client.id && s.dev === dev)) return;
+    if (this.playing) {
+      // Too late for this game: first in line for the next one.
+      if (this.queue.some((q) => q.client === client.id && q.dev === dev)) return;
+      this.queue.push({ client: client.id, dev });
+      this.sendRoom();
+      return;
+    }
     const slot = this.slots.indexOf(null);
     if (slot < 0) return;
     this.slots[slot] = { client: client.id, dev };
     this.sendRoom();
   }
 
-  // slot -1 frees every slot the browser holds.
+  // When a game ends, the queue takes the free slots in order.
+  seatQueue() {
+    const waiting = this.queue;
+    this.queue = [];
+    for (const q of waiting) {
+      if (!this.clients.has(q.client)) continue;
+      if (this.slots.some((s) => s && s.client === q.client && s.dev === q.dev)) continue;
+      const slot = this.slots.indexOf(null);
+      if (slot < 0) {
+        this.queue.push(q);
+        continue;
+      }
+      this.slots[slot] = { client: q.client, dev: q.dev };
+    }
+  }
+
+  get freeSlots() {
+    return this.slots.filter((s) => s === null).length;
+  }
+
+  // slot -1 frees every slot the browser holds. During a game it only
+  // takes the browser out of the queue.
   leave(client, slot) {
-    if (this.playing) return;
+    if (this.playing) {
+      const before = this.queue.length;
+      this.queue = this.queue.filter((q) => q.client !== client.id);
+      if (this.queue.length !== before) this.sendRoom();
+      return;
+    }
     let changed = false;
     this.slots.forEach((s, i) => {
       if (s && s.client === client.id && (slot < 0 || slot === i)) {
@@ -210,6 +248,7 @@ class Room {
     if (match.phase === "end") {
       this.lastKing = match.solo ? -1 : match.king;
       this.stop();
+      this.seatQueue();
       this.sendRoom();
     }
   }
@@ -241,7 +280,10 @@ class Room {
         code: this.code,
         playing: this.playing,
         lastKing: this.lastKing,
+        open: this.open,
         watchers,
+        queued: this.queue.filter((q) => q.client === client.id).map((q) => q.dev),
+        queueLength: this.queue.length,
         slots: this.slots.map((s) => {
           if (!s) return { taken: false };
           const owner = this.clients.get(s.client);
@@ -255,6 +297,18 @@ class Room {
 
 function send(conn, obj) {
   conn.send(JSON.stringify(obj));
+}
+
+// Matchmaking: an open room in its lobby with a free slot, the fullest first
+// (ties: the oldest), so arriving players gather instead of spreading out.
+function findOpenRoom() {
+  let best = null;
+  for (const room of rooms.values()) {
+    if (!room.open || room.playing || room.freeSlots === 0) continue;
+    if (room.clients.size >= MAX_CLIENTS_PER_ROOM) continue;
+    if (!best || room.freeSlots < best.freeSlots) best = room;
+  }
+  return best;
 }
 
 // --- Connections ---
@@ -285,13 +339,16 @@ function onConnection(conn) {
     if (msg.t !== "hello") return;
     clearTimeout(helloTimer);
 
-    // Join the room in the link, or start a new one.
+    // The room in the link, a new private room, or the best open room.
     let code = typeof msg.room === "string" ? msg.room.toUpperCase() : "";
-    room = CODE_RE.test(code) ? rooms.get(code) : null;
+    const linked = CODE_RE.test(code);
+    if (linked) room = rooms.get(code) || null;
+    else if (msg.new !== true) room = findOpenRoom();
     if (!room) {
       if (rooms.size >= MAX_ROOMS) return conn.close(1013, "server full");
-      if (!CODE_RE.test(code)) code = newCode();
-      room = new Room(code);
+      if (!linked) code = newCode();
+      // A link to a room that is gone makes it again, as a private room.
+      room = new Room(code, !linked && msg.new !== true);
       rooms.set(code, room);
     }
     // A known id that is offline gets its slots back; a duplicated tab gets a new id.
