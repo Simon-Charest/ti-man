@@ -8,7 +8,7 @@
 // slots in all. Players join only in the lobby, between games; anyone who
 // arrives during a game watches until it ends.
 //
-//   PORT  port to listen on (default 3000)
+//   PORT  port to listen on (default 9940)
 //   HOST  address to listen on (default 127.0.0.1; 0.0.0.0 for the LAN)
 
 "use strict";
@@ -20,7 +20,7 @@ const crypto = require("crypto");
 const { acceptWebSocket } = require("./websocket");
 const { Match, STEP_MS, MAX_PLAYERS } = require("../shared/game");
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 9940;
 const HOST = process.env.HOST || "127.0.0.1";
 const ROOT = path.join(__dirname, "..");
 
@@ -330,6 +330,16 @@ setInterval(() => {
     else conn.ping();
   }
 }, HEARTBEAT_MS).unref();
+
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`TI-King: port ${PORT} is already in use by another program. ` +
+      "Stop that program, or choose another port with the PORT variable.");
+  } else {
+    console.error("TI-King: " + err.message);
+  }
+  process.exit(1);
+});
 
 server.listen(PORT, HOST, () => {
   console.log(`TI-King server on http://${HOST}:${PORT}/`);

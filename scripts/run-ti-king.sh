@@ -9,7 +9,7 @@ usage() {
     echo "Usage: $0 [--port N] [--lan] [--no-browser] [--node PATH]"
 }
 
-port=3000
+port=9940
 listen=127.0.0.1
 browser=1
 node=node
@@ -38,6 +38,16 @@ if [ ! -f "$server" ]; then
     exit 1
 fi
 
+# Something already answering on the port would look like a running server.
+port_open() {
+    (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null
+}
+if port_open; then
+    echo "Port $port is already in use by another program." >&2
+    echo "Choose another port with --port, or see what uses it with: sudo ss -ltnp 'sport = :$port'" >&2
+    exit 1
+fi
+
 cd "$game_root"
 PORT="$port" HOST="$listen" "$node" "$server" &
 pid=$!
@@ -53,13 +63,14 @@ trap stop EXIT
 ready=0
 for _ in $(seq 50); do
     kill -0 "$pid" 2>/dev/null || break
-    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    if port_open; then
         ready=1
         break
     fi
     sleep 0.2
 done
-if [ "$ready" -ne 1 ]; then
+sleep 0.2
+if [ "$ready" -ne 1 ] || ! kill -0 "$pid" 2>/dev/null; then
     echo "The TI-King server did not start on port $port." >&2
     exit 1
 fi

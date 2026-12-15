@@ -12,7 +12,7 @@ Type=simple
 User=ti-king
 WorkingDirectory=/opt/ti-king
 ExecStart=/usr/bin/node /opt/ti-king/server/server.js
-Environment=PORT=3000
+Environment=PORT=9940
 Environment=HOST=127.0.0.1
 Restart=always
 RestartSec=2

@@ -84,16 +84,16 @@ cd TI-King
 npm start
 ```
 
-Open <http://localhost:3000/> in one or more browser tabs. To let other
+Open <http://localhost:9940/> in one or more browser tabs. To let other
 computers on your network join, start it with `HOST=0.0.0.0` (PowerShell:
-`$env:HOST = "0.0.0.0"; npm start`) and open `http://<your-ip>:3000/`.
+`$env:HOST = "0.0.0.0"; npm start`) and open `http://<your-ip>:9940/`.
 
 `npm test` checks the maze, plays hundreds of random games and runs the server
 with real WebSocket clients (Node 22 or later for that part).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `PORT` | `3000` | Port to listen on |
+| `PORT` | `9940` | Port to listen on |
 | `HOST` | `127.0.0.1` | Address to listen on |
 
 ## Deploy to ti-king.slcti.ca
@@ -108,8 +108,8 @@ On a Linux server with Node.js and nginx:
 4. Install [deploy/nginx.conf](deploy/nginx.conf) as an nginx site and get the
    HTTPS certificate with `sudo certbot --nginx -d ti-king.slcti.ca`.
 
-Apache works too: proxy `/` to `http://127.0.0.1:3000/` and `/ws` to
-`ws://127.0.0.1:3000/ws` (modules `proxy_http` and `proxy_wstunnel`).
+Apache works too: proxy `/` to `http://127.0.0.1:9940/` and `/ws` to
+`ws://127.0.0.1:9940/ws` (modules `proxy_http` and `proxy_wstunnel`).
 
 ## How it works
 

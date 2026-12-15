@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 [CmdletBinding()]
 param(
-    [int]$Port = 3000,
+    [int]$Port = 9940,
     [switch]$Lan,
     [switch]$NoBrowser,
     [string]$Node = 'node'
@@ -22,6 +22,23 @@ if (-not (Get-Command $Node -ErrorAction SilentlyContinue)) {
 }
 if (-not (Test-Path -LiteralPath $server -PathType Leaf)) {
     throw "Server file not found: $server"
+}
+
+# Something already answering on the port would look like a running server.
+function Test-PortOpen {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try {
+        return $client.ConnectAsync('127.0.0.1', $Port).Wait(300)
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $client.Dispose()
+    }
+}
+if (Test-PortOpen) {
+    throw "Port $Port is already in use by another program. Choose another port with -Port."
 }
 
 $listen = if ($Lan) { '0.0.0.0' } else { '127.0.0.1' }
@@ -53,7 +70,8 @@ try {
             Start-Sleep -Milliseconds 200
         }
     }
-    if (-not $ready) {
+    Start-Sleep -Milliseconds 200
+    if (-not $ready -or $process.HasExited) {
         throw "The TI-King server did not start on port $Port."
     }
 
