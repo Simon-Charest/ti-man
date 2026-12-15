@@ -24,7 +24,8 @@ param(
 # 4. Checks that the site answers over HTTPS.
 #
 # -Email gives Let's Encrypt an address for expiry warnings (optional; the
-# certificate renews by itself). sudo on the server may ask for a password.
+# certificate renews by itself). sudo on the server asks for the password only
+# when the installer is new or has changed; other deploys need none.
 
 $ErrorActionPreference = 'Stop'
 
@@ -94,7 +95,17 @@ else
     git clone --quiet --branch '{{BRANCH}}' '{{ORIGIN}}' "$dir"
 fi
 git -C "$dir" log -1 --format='   at %h %s'
-bash "$dir/TI-King/deploy/install.sh" --domain '{{DOMAIN}}' --port '{{PORT}}' {{EMAIL}}
+installer="$dir/TI-King/deploy/install.sh"
+trusted=/usr/local/sbin/ti-king-install
+set -- --source "$dir/TI-King" --domain '{{DOMAIN}}' --port '{{PORT}}' {{EMAIL}}
+# The root-owned copy runs without a password while it matches the repository;
+# a new installer asks for the password once and becomes the trusted copy.
+if [ -x "$trusted" ] && cmp -s "$trusted" "$installer" && sudo -n "$trusted" --version >/dev/null 2>&1; then
+    sudo -n "$trusted" "$@"
+else
+    echo "== sudo needs your password this time (new or changed installer)"
+    sudo bash "$installer" "$@"
+fi
 '@
 $values = @{
     '{{DIR}}' = $RemoteDir

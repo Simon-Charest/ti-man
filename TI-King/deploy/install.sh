@@ -14,7 +14,11 @@
 #      already running (nginx is installed if there is neither);
 #   3. gets a Let's Encrypt certificate (webroot), renewed automatically by
 #      certbot's timer, and redirects HTTP to HTTPS;
-#   4. opens ports 80 and 443 if the ufw firewall is on.
+#   4. opens ports 80 and 443 if the ufw firewall is on;
+#   5. when run as root through sudo, installs a root-owned copy of itself as
+#      /usr/local/sbin/ti-king-install and lets the sudo user run that copy
+#      (and nothing else) without a password, so later deploys need none.
+#      --source names the TI-King folder to install from.
 
 set -euo pipefail
 
@@ -22,6 +26,9 @@ domain=""
 email=""
 port=9940
 app_dir=/opt/ti-king
+trusted_copy=/usr/local/sbin/ti-king-install
+sudoers_file=/etc/sudoers.d/ti-king-deploy
+source_dir=""
 service_user=ti-king
 webroot=/var/www/letsencrypt
 
@@ -33,13 +40,20 @@ while [ $# -gt 0 ]; do
         --domain) domain="${2:?--domain needs a name}"; shift 2 ;;
         --email) email="${2:?--email needs an address}"; shift 2 ;;
         --port) port="${2:?--port needs a number}"; shift 2 ;;
+        --source) source_dir="${2:?--source needs a folder}"; shift 2 ;;
+        --version) echo "ti-king-install"; exit 0 ;;
         *) die "Unknown option: $1" ;;
     esac
 done
 [[ "$domain" =~ ^[A-Za-z0-9.-]+$ ]] || die "Give the site's name with --domain, for example --domain ti-king.slcti.ca"
 [[ "$port" =~ ^[0-9]+$ ]] || die "--port must be a number"
 
-game_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+if [ -n "$source_dir" ]; then
+    game_root="$(cd "$source_dir" && pwd)"
+else
+    game_root="$(cd "$(dirname "$self")/.." && pwd)"
+fi
 [ -f "$game_root/server/server.js" ] || die "Run this from the TI-King folder of the repository."
 command -v apt-get >/dev/null 2>&1 || die "This installer supports Debian and Ubuntu (apt) only."
 
@@ -368,5 +382,23 @@ fi
 say "Configuring $web for https://$domain/"
 write_site 1
 check_https
+
+# Passwordless deploys: only a root-owned copy of this script may run without
+# a password; a copy in a home folder could be changed by anyone using it.
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+    say "Allowing $SUDO_USER to deploy without a password"
+    if [ "$self" != "$trusted_copy" ]; then
+        install -m 0755 -o root -g root "$self" "$trusted_copy"
+    fi
+    rule_tmp="$(mktemp)"
+    echo "$SUDO_USER ALL=(root) NOPASSWD: $trusted_copy" > "$rule_tmp"
+    if visudo -cqf "$rule_tmp"; then
+        install -m 0440 -o root -g root "$rule_tmp" "$sudoers_file"
+        echo "   $SUDO_USER may run $trusted_copy without a password"
+    else
+        echo "   visudo rejected the rule; deploys will keep asking for the password" >&2
+    fi
+    rm -f "$rule_tmp"
+fi
 
 say "Done: TI-King is installed for https://$domain/"

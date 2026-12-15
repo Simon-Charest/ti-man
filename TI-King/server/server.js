@@ -6,9 +6,9 @@
 // WebSocket to /ws and joins a room: the one in its link, a new private one,
 // or (with neither) the open room with the most players waiting in its lobby.
 // A browser can bring up to four local players (key sets or controllers); a
-// room holds four player slots in all. Players take slots only in the lobby,
-// between games; anyone who asks during a game watches it and is queued for
-// the next one.
+// room holds four player slots in all. A game goes on round after round; anyone
+// who asks to play during one watches it and gets a free slot at the start of
+// the next round (or of the next game, after a one-player game).
 //
 //   PORT  port to listen on (default 9940)
 //   HOST  address to listen on (default 127.0.0.1; 0.0.0.0 for the LAN)
@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { acceptWebSocket } = require("./websocket");
-const { Match, STEP_MS, MAX_PLAYERS } = require("../shared/game");
+const { Match, STEP_MS, MAX_PLAYERS, DEFAULT_STAGE, parseStage, boardSize } = require("../shared/game");
 
 const PORT = Number(process.env.PORT) || 9940;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -37,6 +37,29 @@ const MAX_MESSAGE = 1024;
 const MAX_MESSAGES_PER_SECOND = 60;
 const MAX_ROOMS = 1000;
 const MAX_CLIENTS_PER_ROOM = 16;
+
+// --- Stages: TI-King's maze and the pyman stages (shared/stages.json) ---
+
+function loadStages() {
+  const stages = [DEFAULT_STAGE];
+  let list = [];
+  try {
+    list = JSON.parse(fs.readFileSync(path.join(ROOT, "shared", "stages.json"), "utf8"));
+  } catch (e) {
+    console.error("TI-King: shared/stages.json could not be read (" + e.message + "); using TI-King's maze only.");
+  }
+  (Array.isArray(list) ? list : []).forEach((stage, i) => {
+    try {
+      stages.push(parseStage(stage && stage.tiles, "pyman " + (i + 1)));
+    } catch (e) {
+      console.error("TI-King: skipping stage " + (i + 1) + ": " + e.message);
+    }
+  });
+  return stages;
+}
+
+const STAGES = loadStages();
+const BOARD = boardSize(STAGES);
 
 // --- Static files: a fixed list, nothing else is served ---
 
@@ -98,6 +121,7 @@ class Room {
     this.open = open;
     this.clients = new Map(); // id -> { id, conn, connected, dropTimer }
     this.slots = new Array(MAX_PLAYERS).fill(null); // { client: id, dev }
+    this.cpuSlot = -1; // The computer's slot in a one-player game.
     this.queue = []; // { client: id, dev }, asked during a game, in order
     this.match = null;
     this.loop = null;
@@ -121,7 +145,7 @@ class Room {
       client = { id, conn, connected: true, dropTimer: null };
       this.clients.set(id, client);
     }
-    send(conn, { t: "welcome", room: this.code, id });
+    send(conn, { t: "welcome", room: this.code, id, board: BOARD });
     this.sendRoom();
     if (this.playing && this.lastState) conn.send(this.lastState);
     return client;
@@ -185,10 +209,19 @@ class Room {
       this.sendRoom();
       return;
     }
-    const slot = this.slots.indexOf(null);
+    const slot = this.freeSlot(dev);
     if (slot < 0) return;
     this.slots[slot] = { client: client.id, dev };
     this.sendRoom();
+  }
+
+  // WASD, TFGH, IJKL and the arrows are players 1 to 4 when that slot is
+  // free; controllers and taken slots get the first free one.
+  freeSlot(dev) {
+    const key = /^key:([0-3])$/.exec(dev);
+    const free = (i) => this.slots[i] === null && i !== this.cpuSlot;
+    if (key && free(Number(key[1]))) return Number(key[1]);
+    return this.slots.findIndex((s, i) => free(i));
   }
 
   // When a game ends, the queue takes the free slots in order.
@@ -198,13 +231,31 @@ class Room {
     for (const q of waiting) {
       if (!this.clients.has(q.client)) continue;
       if (this.slots.some((s) => s && s.client === q.client && s.dev === q.dev)) continue;
-      const slot = this.slots.indexOf(null);
+      const slot = this.freeSlot(q.dev);
       if (slot < 0) {
         this.queue.push(q);
         continue;
       }
       this.slots[slot] = { client: q.client, dev: q.dev };
     }
+  }
+
+  // Between rounds, the queue takes the free slots and joins the game.
+  seatQueueInGame() {
+    const match = this.match;
+    if (!match || match.solo || this.queue.length === 0) return;
+    const waiting = this.queue;
+    this.queue = [];
+    for (const q of waiting) {
+      if (!this.clients.has(q.client)) continue;
+      const slot = this.freeSlot(q.dev);
+      if (slot < 0 || !match.addPlayer(slot)) {
+        this.queue.push(q);
+        continue;
+      }
+      this.slots[slot] = { client: q.client, dev: q.dev };
+    }
+    this.sendRoom();
   }
 
   get freeSlots() {
@@ -234,7 +285,15 @@ class Room {
     if (this.playing || !this.slots.some((s) => s && s.client === client.id)) return;
     const slots = [];
     this.slots.forEach((s, i) => { if (s) slots.push(i); });
-    this.match = new Match(slots);
+    // Alone, you play against the computer, in the first free slot.
+    const cpu = [];
+    if (slots.length === 1) {
+      this.cpuSlot = this.slots.indexOf(null);
+      cpu.push(this.cpuSlot);
+      slots.push(this.cpuSlot);
+    }
+    this.match = new Match(slots, STAGES, cpu);
+    this.match.beforeRound = () => this.seatQueueInGame();
     this.lastState = null;
     this.sendRoom();
     this.loop = setInterval(() => this.step(), STEP_MS);
@@ -246,7 +305,7 @@ class Room {
     this.lastState = JSON.stringify(match.snapshot());
     this.broadcast(this.lastState);
     if (match.phase === "end") {
-      this.lastKing = match.solo ? -1 : match.king;
+      this.lastKing = match.solo ? -1 : match.leader;
       this.stop();
       this.seatQueue();
       this.sendRoom();
@@ -257,6 +316,7 @@ class Room {
     clearInterval(this.loop);
     this.loop = null;
     this.match = null;
+    this.cpuSlot = -1;
   }
 
   // --- Messages to the browsers ---
@@ -284,8 +344,8 @@ class Room {
         watchers,
         queued: this.queue.filter((q) => q.client === client.id).map((q) => q.dev),
         queueLength: this.queue.length,
-        slots: this.slots.map((s) => {
-          if (!s) return { taken: false };
+        slots: this.slots.map((s, i) => {
+          if (!s) return i === this.cpuSlot ? { taken: true, cpu: true } : { taken: false };
           const owner = this.clients.get(s.client);
           const mine = s.client === client.id;
           return { taken: true, mine, dev: mine ? s.dev : null, online: Boolean(owner && owner.connected) };
@@ -399,7 +459,7 @@ server.on("error", (err) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`TI-King server on http://${HOST}:${PORT}/`);
+  console.log(`TI-King server on http://${HOST}:${PORT}/ with ${STAGES.length} stages`);
 });
 
 module.exports = { server, rooms };

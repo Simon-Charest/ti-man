@@ -29,10 +29,6 @@
     align-items: center;
     height: 36px;
   }
-  #bar b {
-    color: #E6CE80;
-    letter-spacing: 2px;
-  }
   #bar button {
     font: inherit;
     color: #fff;
@@ -44,6 +40,11 @@
   #bar button:hover {
     background: #7D76FC;
   }
+  #controls {
+    height: 24px;
+    color: #CCCCCC;
+    letter-spacing: 1px;
+  }
   #status.offline {
     color: #FC5554;
   }
@@ -53,10 +54,10 @@
 <canvas id="screen" aria-label="TI-King game"></canvas>
 <div id="bar">
   <span id="status" class="offline">Connecting</span>
-  <span>Room <b id="code">----</b></span>
   <button id="copy" type="button">Copy link</button>
   <button id="new" type="button">New room</button>
 </div>
+<div id="controls">Controls: WASD | TFGH | IJKL | ARROWS | CONTROLLER</div>
 <script src="/shared/game.js"></script>
 <script src="/client.js"></script>
 </body>

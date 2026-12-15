@@ -7,24 +7,39 @@ It is a separate game from TI-Man, in the same repository.
 
 ## How to play
 
-- Up to four players, **yellow, pink, cyan and red**, start in the corners of
-  one maze. Ghosts leave the pen in the middle: two at first, then one more
-  every 20 seconds, up to four.
+- Up to four players share one maze: **P1 yellow** starts bottom left,
+  **P2 pink** bottom right, **P3 blue** top right and **P4 red** top left. Every
+  round is played on a **stage picked at random** (never the same twice in a
+  row): TI-King's own maze or one of the 15 stages from
+  [pyman](https://github.com/Simon-Charest/pyman), kept as-is in
+  [shared/stages.json](shared/stages.json). Openings at any edge lead to the
+  opposite edge.
+- The ghosts, **red, pink, cyan and orange**, move at 80% of the players'
+  speed: two at first, then one more every 20 seconds, up to four.
 - A ghost knocks a player out of the round.
-- Players without power **bounce** off each other.
+- Players without power **bounce** off each other: both are pushed back,
+  even one that was standing still.
+- Stages without power pellets get one at a random spot, 5 seconds into the
+  round and again 8 seconds after each one wears off.
 - A **power pellet** makes its eater big for about 7 seconds. A powered player
   eats ghosts and players without power. When two powered players meet, the
   one with more power left wins. The ghosts turn blue and can be eaten by
   anyone while somebody is powered.
-- The **last player standing wins the round**. The first to win 3 rounds is
-  crowned **TI-King**.
-- The maze refills when every dot is eaten.
-- **One player**: 3 lives; survive and score as long as you can.
+- The **last player standing wins the round**, and the game goes on, round
+  after round, counting each player's wins. It ends when only one player is
+  left in the room.
+- The dots (and the stage's own pellets and fruit) come back when every dot
+  is eaten.
+- **One player**: you play against a **CPU** player in the first free slot.
+  It eats the nearest dots, keeps away from ghosts and stronger players, runs
+  for a power pellet when chased and hunts while powered. Anyone who joins
+  plays from the next round on, with the CPU still in.
 
 | Points | |
 | --- | --- |
 | Dot | 10 |
 | Power pellet | 50 |
+| Fruit | 100 |
 | Ghost | 200, 400, 800, 1600 in a row |
 | Player | 500 |
 
@@ -42,12 +57,14 @@ share its link so others can join it. A room has 4 player slots, filled from any
 - other browsers anywhere on the internet.
 
 Every browser talks to the server, even when all four players share one
-computer. Players join only **in the lobby, between games**. Anyone who arrives
-during a game watches it; pressing a key or controller button there queues
-that player, who gets a slot automatically when the game ends. A player who leaves during
-a game is out for the rest of it; a connection that drops comes back to its
-slot if it reconnects within 8 seconds. If only one player is left, that
-player is the TI-King.
+computer. WASD, TFGH, IJKL and the arrows always play P1 to P4 when that slot
+is free; controllers and remote players take the first free slot. Anyone who
+arrives during a game watches it; pressing a key or controller button there
+queues that player, who joins **at the next round** with no wins (or when the
+game ends, for a one-player game). A player who leaves during a game is out
+for the rest of it; a connection that drops comes back to its slot if it
+reconnects within 8 seconds. The lobby shows the last game's **TI-King**: the
+player with the most wins.
 
 ## Controls
 
@@ -113,8 +130,14 @@ It commits every local change (`-Message "..."` sets the message), pushes
 `main` to GitHub, which is what the server deploys, connects to
 `scharest@slcti.ca` with SSH, clones or pulls the repository into
 `~/source/ti-man` there, runs [deploy/install.sh](deploy/install.sh), then
-checks that <https://ti-king.slcti.ca/> answers. sudo on the server may ask
-for your password. Run it again for every update.
+checks that <https://ti-king.slcti.ca/> answers. Run it again for every update.
+
+sudo on the server asks for your password only when the installer is new or
+has changed. That run installs a root-owned copy of it as
+`/usr/local/sbin/ti-king-install` and a sudo rule
+(`/etc/sudoers.d/ti-king-deploy`) that lets your account run that copy, and
+nothing else, without a password; later deploys use it. To undo, delete both
+files.
 
 The installer, which can also be run by hand on the server
 (`bash TI-King/deploy/install.sh --domain ti-king.slcti.ca`), works on Debian
