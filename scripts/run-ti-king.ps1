@@ -1,3 +1,4 @@
+#!/usr/bin/env pwsh
 [CmdletBinding()]
 param(
     [int]$Port = 3000,
@@ -14,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $gameRoot = Join-Path $projectRoot 'TI-King'
-$server = Join-Path $gameRoot 'server\server.js'
+$server = Join-Path (Join-Path $gameRoot 'server') 'server.js'
 
 if (-not (Get-Command $Node -ErrorAction SilentlyContinue)) {
     throw "Node.js was not found. Install Node.js 18 or later, or pass its path with -Node."
@@ -57,15 +58,25 @@ try {
     }
 
     if ($Lan) {
-        $addresses = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-            Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' }
+        # .NET's interface list works on Windows, Linux and macOS alike.
+        $addresses = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
+            Where-Object { $_.OperationalStatus -eq 'Up' } |
+            ForEach-Object { $_.GetIPProperties().UnicastAddresses } |
+            Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' } |
+            ForEach-Object { $_.Address.ToString() } |
+            Where-Object { $_ -notlike '127.*' -and $_ -notlike '169.254.*' }
         foreach ($address in $addresses) {
-            Write-Host "Other computers can join at http://$($address.IPAddress):$Port/"
+            Write-Host "Other computers can join at http://$($address):$Port/"
         }
     }
     Write-Host "TI-King is running at $url (Ctrl+C to stop)"
     if (-not $NoBrowser) {
-        Start-Process $url
+        try {
+            Start-Process $url
+        }
+        catch {
+            Write-Host "Open $url in a browser."
+        }
     }
 
     $process.WaitForExit()
