@@ -166,7 +166,6 @@ echo "   The service answers on 127.0.0.1:$port"
 cert_dir="/etc/letsencrypt/live/$domain"
 ipv6=0
 if [ -f /proc/net/if_inet6 ]; then ipv6=1; fi
-if [ "$web" = nginx ]; then find_stream_router; fi
 
 write_nginx() {
     local tls=$1 conf
@@ -340,6 +339,8 @@ write_apache() {
 write_site() {
     if [ "$web" = nginx ]; then write_nginx "$1"; else write_apache "$1"; fi
 }
+
+if [ "$web" = nginx ]; then find_stream_router; fi
 
 if command -v ufw >/dev/null 2>&1 && sudo ufw status | grep -q "Status: active"; then
     say "Opening ports 80 and 443 in ufw"
