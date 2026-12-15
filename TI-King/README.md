@@ -120,6 +120,9 @@ and Ubuntu and is safe to repeat:
   service, under its own system user, on `127.0.0.1:9940`;
 - adds the site to nginx, or to Apache if Apache is the web server already
   running (it installs nginx if there is neither);
+- with an nginx stream router already on port 443 (routing by name with
+  `ssl_preread`), serves HTTPS on `127.0.0.1:9941` and adds
+  `ti-king.slcti.ca` to the router's `map` (keeping a backup);
 - gets a Let's Encrypt certificate, renewed automatically, and redirects
   HTTP to HTTPS;
 - opens ports 80 and 443 if the ufw firewall is on.

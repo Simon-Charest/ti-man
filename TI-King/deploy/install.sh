@@ -166,6 +166,7 @@ echo "   The service answers on 127.0.0.1:$port"
 cert_dir="/etc/letsencrypt/live/$domain"
 ipv6=0
 if [ -f /proc/net/if_inet6 ]; then ipv6=1; fi
+if [ "$web" = nginx ]; then find_stream_router; fi
 
 write_nginx() {
     local tls=$1 conf
@@ -180,6 +181,10 @@ write_nginx() {
     listen [::]:80;"
         listen443="$listen443
     listen [::]:443 ssl;"
+    fi
+    # Behind a stream router on 443, the site listens locally like the router's other sites.
+    if [ -n "$stream_conf" ]; then
+        listen443="    listen 127.0.0.1:$tls_port ssl$stream_proxy_protocol;"
     fi
     local proxy
     proxy="    location / {
@@ -235,8 +240,59 @@ write_nginx() {
     if [ -d /etc/nginx/sites-enabled ]; then
         sudo ln -sf "$conf" /etc/nginx/sites-enabled/ti-king
     fi
+    if [ "$tls" -eq 1 ] && [ -n "$stream_conf" ]; then route_stream; fi
     sudo nginx -t -q || die "nginx rejected the configuration in $conf."
     sudo systemctl reload nginx || sudo systemctl start nginx
+}
+
+# An nginx stream router that already owns port 443 and sends each name to
+# its own local port (ssl_preread) gets a line for this domain in its map.
+stream_conf=""
+stream_proxy_protocol=""
+tls_port=$((port + 1))
+find_stream_router() {
+    local f
+    for f in /etc/nginx/streams-enabled/*.conf /etc/nginx/stream.conf /etc/nginx/conf.d/*.conf /etc/nginx/nginx.conf; do
+        [ -f "$f" ] || continue
+        if grep -qE "^[[:space:]]*ssl_preread[[:space:]]+on" "$f" && grep -qE "map[[:space:]]+[$]ssl_preread_server_name" "$f"; then
+            stream_conf="$f"
+            if grep -qE "^[[:space:]]*proxy_protocol[[:space:]]+on" "$f"; then stream_proxy_protocol=" proxy_protocol"; fi
+            return
+        fi
+    done
+}
+
+route_stream() {
+    local entry="        $domain 127.0.0.1:$tls_port;  # TI-King, added by TI-King's deploy/install.sh"
+    local escaped="${domain//./\\.}"
+    if grep -qE "^[[:space:]]*$escaped[[:space:]]+127\\.0\\.0\\.1:$tls_port;" "$stream_conf"; then return; fi
+    echo "   Adding $domain to the stream router in $stream_conf"
+    sudo cp -p "$stream_conf" "$stream_conf.before-ti-king"
+    # Replace an older line for the domain, or add one at the top of the map.
+    sudo sed -i "/^[[:space:]]*$escaped[[:space:]]/d" "$stream_conf"
+    sudo sed -i "/map[[:space:]]*[$]ssl_preread_server_name/a\\
+$entry" "$stream_conf"
+    if ! sudo nginx -t -q; then
+        sudo cp -p "$stream_conf.before-ti-king" "$stream_conf"
+        die "nginx rejected the stream router after adding $domain; $stream_conf was restored."
+    fi
+}
+
+# nginx keeps its old configuration when a reload fails (a port already taken,
+# for instance), so check the certificate it really serves for the domain.
+check_https() {
+    command -v openssl >/dev/null 2>&1 || return 0
+    local i
+    for i in $(seq 15); do
+        if echo | openssl s_client -connect 127.0.0.1:443 -servername "$domain" 2>/dev/null |
+            openssl x509 -noout -ext subjectAltName 2>/dev/null | grep -q "DNS:$domain"; then
+            echo "   HTTPS serves the certificate for $domain"
+            return 0
+        fi
+        sleep 0.3
+    done
+    sudo tail -n 15 /var/log/nginx/error.log 2>/dev/null || true
+    die "HTTPS on this server does not serve the certificate for $domain yet (see the nginx errors above)."
 }
 
 write_apache() {
@@ -310,5 +366,6 @@ fi
 
 say "Configuring $web for https://$domain/"
 write_site 1
+check_https
 
 say "Done: TI-King is installed for https://$domain/"
