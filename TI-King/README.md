@@ -98,18 +98,36 @@ with real WebSocket clients (Node 22 or later for that part).
 
 ## Deploy to ti-king.slcti.ca
 
-On a Linux server with Node.js and nginx:
+From Windows, in the repository folder:
 
-1. Point a DNS `A` record for `ti-king.slcti.ca` at the server.
-2. Copy the `TI-King` folder to `/opt/ti-king` and create a `ti-king` user
-   (`sudo useradd --system ti-king`).
-3. Install [deploy/ti-king.service](deploy/ti-king.service) as a systemd
-   service: `sudo systemctl enable --now ti-king`.
-4. Install [deploy/nginx.conf](deploy/nginx.conf) as an nginx site and get the
-   HTTPS certificate with `sudo certbot --nginx -d ti-king.slcti.ca`.
+```powershell
+.\TI-King\deploy.ps1
+.\TI-King\deploy.ps1 -Email you@example.com   # Let's Encrypt expiry warnings
+```
 
-Apache works too: proxy `/` to `http://127.0.0.1:9940/` and `/ws` to
-`ws://127.0.0.1:9940/ws` (modules `proxy_http` and `proxy_wstunnel`).
+It commits every local change (`-Message "..."` sets the message), pushes
+`main` to GitHub, which is what the server deploys, connects to
+`scharest@slcti.ca` with SSH, clones or pulls the repository into
+`~/source/ti-man` there, runs [deploy/install.sh](deploy/install.sh), then
+checks that <https://ti-king.slcti.ca/> answers. sudo on the server may ask
+for your password. Run it again for every update.
+
+The installer, which can also be run by hand on the server
+(`bash TI-King/deploy/install.sh --domain ti-king.slcti.ca`), works on Debian
+and Ubuntu and is safe to repeat:
+
+- copies the game to `/opt/ti-king` and runs it as the `ti-king` systemd
+  service, under its own system user, on `127.0.0.1:9940`;
+- adds the site to nginx, or to Apache if Apache is the web server already
+  running (it installs nginx if there is neither);
+- gets a Let's Encrypt certificate, renewed automatically, and redirects
+  HTTP to HTTPS;
+- opens ports 80 and 443 if the ufw firewall is on.
+
+Needs: a DNS record for `ti-king.slcti.ca` pointing to the server, ports 80
+and 443 reaching it from the internet, and Node.js 18 or later installed for
+the whole system (not only through nvm). Options such as `-Server`, `-User`,
+`-SshPort`, `-Domain`, `-Port` and `-RemoteDir` change the defaults.
 
 ## How it works
 
@@ -121,6 +139,8 @@ Apache works too: proxy `/` to `http://127.0.0.1:9940/` and `/ws` to
 | [client/index.html](client/index.html) | The page |
 | [client/client.js](client/client.js) | Drawing, sound, keyboards, controllers, connection |
 | [test/test.js](test/test.js) | Tests |
+| [deploy.ps1](deploy.ps1) | Deploys from Windows over SSH |
+| [deploy/install.sh](deploy/install.sh) | Installs or updates the game on the server |
 
 The server is in charge: it runs each game at 7 steps per second and sends
 every browser a snapshot after each step. Browsers send only key presses and
