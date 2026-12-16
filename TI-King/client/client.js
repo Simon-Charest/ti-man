@@ -474,7 +474,6 @@
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       // The board is drawn at TI resolution, then scaled up with sharp pixels.
-      this.board = document.createElement("canvas");
       this.boardRows = ROWS;
       this.boardCols = COLS;
       this.maxCols = COLS; // The widest stage: the screen keeps this width.
@@ -532,9 +531,6 @@
     setBoard(rows, cols) {
       this.boardRows = rows;
       this.boardCols = cols;
-      this.board.width = this.screenW;
-      this.board.height = this.screenH;
-      this.boardCtx = this.board.getContext("2d");
       this.place(ROWS, COLS);
     }
 
@@ -921,8 +917,8 @@
     // An 8x8 pattern at a board tile; magnified ones are 16x16 like TI sprites.
     blit(rows, colour, col, row, magnified) {
       const x = Math.round(this.offX + col * 8), y = Math.round(this.offY + row * 8);
-      if (magnified) this.boardCtx.drawImage(this.pattern(rows, colour), x - 4, y - 4, 16, 16);
-      else this.boardCtx.drawImage(this.pattern(rows, colour), x, y);
+      if (magnified) this.ctx.drawImage(this.pattern(rows, colour), x - 4, y - 4, 16, 16);
+      else this.ctx.drawImage(this.pattern(rows, colour), x, y);
     }
 
     // Half through an edge of the stage, drawn on both sides, each cut at the edge.
@@ -946,7 +942,7 @@
       const y1 = Math.min(y + size, this.offY + this.stageRows * 8);
       if (x1 <= x0 || y1 <= y0) return;
       const k = 8 / size;
-      this.boardCtx.drawImage(this.pattern(rows, colour),
+      this.ctx.drawImage(this.pattern(rows, colour),
         (x0 - x) * k, (y0 - y) * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
     }
 
@@ -961,10 +957,16 @@
         this.setBoard(shownRows, this.maxCols);
         this.resize();
       }
-      const b = this.boardCtx;
-      b.imageSmoothingEnabled = false;
-      b.fillStyle = BLACK;
-      b.fillRect(0, 0, this.screenW, this.screenH);
+      // The maze and everyone in it are drawn straight on the screen, in TI
+      // pixels (scaled up by this.scale), not on a small canvas copied up
+      // afterwards: Firefox, with some graphics cards, shows that copy
+      // blank or striped.
+      const g = this.ctx;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = BLACK;
+      g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      g.setTransform(this.scale, 0, 0, this.scale, 0, 0);
 
       const s = this.room && this.room.playing ? this.state : null;
       // On the title screen, the stage the next game starts on.
@@ -992,12 +994,8 @@
       if (s) this.drawActors(s, now);
       else if (this.room) this.drawLobbyPlayers();
 
-      const g = this.ctx;
-      g.imageSmoothingEnabled = false;
-      // Cleared first, so that nothing from the frame before shows through.
-      g.fillStyle = BLACK;
-      g.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      g.drawImage(this.board, 0, 0, this.canvas.width, this.canvas.height);
+      // The HUD and the banners are drawn in screen pixels.
+      g.setTransform(1, 0, 0, 1, 0, 0);
       this.drawHud(s);
       if (s) this.drawGameText(s);
     }
