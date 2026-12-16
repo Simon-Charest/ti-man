@@ -931,14 +931,23 @@
       const outC = col < 0 ? cols : col > cols - 1 ? -cols : 0;
       const outR = row < 0 ? nrows : row > nrows - 1 ? -nrows : 0;
       if (!outC && !outR) return this.blit(rows, colour, col, row, magnified);
-      const g = this.boardCtx;
-      g.save();
-      g.beginPath();
-      g.rect(this.offX, this.offY, cols * 8, nrows * 8);
-      g.clip();
-      this.blit(rows, colour, col, row, magnified);
-      this.blit(rows, colour, col + outC, row + outR, magnified);
-      g.restore();
+      this.blitInside(rows, colour, col, row, magnified);
+      this.blitInside(rows, colour, col + outC, row + outR, magnified);
+    }
+
+    // The part of a pattern that falls inside the stage. It copies only that
+    // part, with no clip(): some browsers' accelerated canvases mishandle one.
+    blitInside(rows, colour, col, row, magnified) {
+      const size = magnified ? 16 : 8;
+      const x = Math.round(this.offX + col * 8) - (magnified ? 4 : 0);
+      const y = Math.round(this.offY + row * 8) - (magnified ? 4 : 0);
+      const x0 = Math.max(x, this.offX), y0 = Math.max(y, this.offY);
+      const x1 = Math.min(x + size, this.offX + this.stageCols * 8);
+      const y1 = Math.min(y + size, this.offY + this.stageRows * 8);
+      if (x1 <= x0 || y1 <= y0) return;
+      const k = 8 / size;
+      this.boardCtx.drawImage(this.pattern(rows, colour),
+        (x0 - x) * k, (y0 - y) * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
     }
 
     draw(now) {
@@ -985,6 +994,9 @@
 
       const g = this.ctx;
       g.imageSmoothingEnabled = false;
+      // Cleared first, so that nothing from the frame before shows through.
+      g.fillStyle = BLACK;
+      g.fillRect(0, 0, this.canvas.width, this.canvas.height);
       g.drawImage(this.board, 0, 0, this.canvas.width, this.canvas.height);
       this.drawHud(s);
       if (s) this.drawGameText(s);
