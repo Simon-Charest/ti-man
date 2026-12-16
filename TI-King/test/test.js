@@ -512,6 +512,8 @@ function connectTo(port) {
       const p = await hello("pppppppppppp", { new: true });
       assert.notStrictEqual(p.room, a.room);
       assert.strictEqual((await p.wait((m) => m.t === "room")).open, false);
+      // Every browser sees every game, private ones too, to join one another.
+      await a.wait((m) => m.t === "rooms" && m.list.some((r) => r.code === p.room) && m.list.some((r) => r.code === a.room && r.players === 1));
       const c = await hello("cccccccccccc");
       assert.strictEqual(c.room, a.room, "matched past the private room");
 
@@ -579,7 +581,7 @@ function connectTo(port) {
       ws.json({ t: "hello", id: "hhhhhhhhhhhh", new: true });
       const room = await ws.wait((m) => m.t === "room");
       assert.strictEqual(room.highScore, 54321);
-      // The room list shows this private room, to its own browser only.
+      // The game list shows this private room.
       await ws.wait((m) => m.t === "rooms" && m.list.some((r) => r.code === room.code && r.players === 0));
       ws.json({ t: "join", dev: "touch:0" }); // The mobile mode's arrows.
       await ws.wait((m) => m.t === "room" && m.slots[0].mine && m.slots[0].dev === "touch:0");

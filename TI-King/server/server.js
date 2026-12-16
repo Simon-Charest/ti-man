@@ -153,21 +153,23 @@ function serveStatic(req, res) {
 
 const rooms = new Map();
 
-// Every browser sees the list of open rooms (and its own, open or not) with
-// how many people play in each, a moment after any room changes.
+// The server keeps the list of every active game, open or private, with
+// how many people play in each. Every browser gets it when it arrives and
+// again a moment after any room changes, so anyone can join anyone.
 let roomListTimer = null;
-function roomList(here) {
+function roomList() {
   const list = [...rooms.values()]
-    .filter((room) => room.clients.size > 0 && (room.open || room === here))
-    .map((room) => ({ code: room.code, players: room.slots.filter((s) => s !== null).length }));
-  if (!list.some((r) => r.code === here.code)) list.push({ code: here.code, players: 0 });
-  return JSON.stringify({ t: "rooms", list: list.sort((a, b) => a.code.localeCompare(b.code)) });
+    .filter((room) => room.clients.size > 0)
+    .map((room) => ({ code: room.code, players: room.slots.filter((s) => s !== null).length }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+  return JSON.stringify({ t: "rooms", list });
 }
 function scheduleRoomList() {
   if (roomListTimer) return;
   roomListTimer = setTimeout(() => {
     roomListTimer = null;
-    for (const room of rooms.values()) room.broadcast(roomList(room));
+    const text = roomList();
+    for (const room of rooms.values()) room.broadcast(text);
   }, 250);
 }
 
@@ -219,7 +221,7 @@ class Room {
     }
     send(conn, { t: "welcome", room: this.code, id, board: BOARD });
     this.sendRoom();
-    conn.send(roomList(this));
+    conn.send(roomList());
     if (this.playing && this.lastState) conn.send(this.lastState);
     return client;
   }
