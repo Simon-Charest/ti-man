@@ -171,16 +171,21 @@
       if (!reached.has(starts[i].join())) throw new Error(name + ": player " + (i + 1) + " cannot reach player 1");
     }
     // Where dots and power pellets may appear: the floor players can reach,
-    // apart from the fruit's tile. The stage's own dots and pellets are not
-    // used: every batch is laid out at random.
-    const floor = [];
+    // apart from the fruit's tile. The stage's own dots and pellets (those
+    // players can reach) are the first batch of each round; after them, and
+    // from the start on a stage without any, batches are laid at random.
+    const floor = [], layout = [];
     for (let r = 0; r < height; r++) {
       for (let c = 0; c < width; c++) {
-        if (reached.has(r + "," + c) && cells[r][c] !== FRUIT) floor.push([r, c]);
-        if (cells[r][c] === DOT || cells[r][c] === POWER) cells[r][c] = EMPTY;
+        const reachable = reached.has(r + "," + c);
+        if (reachable && cells[r][c] !== FRUIT) floor.push([r, c]);
+        if (cells[r][c] === DOT || cells[r][c] === POWER) {
+          if (reachable) layout.push([r, c, cells[r][c]]);
+          cells[r][c] = EMPTY;
+        }
       }
     }
-    return { name, rows: height, cols: width, cells, starts, faces, spawns, gate, hasPower, dots, floor };
+    return { name, rows: height, cols: width, cells, starts, faces, spawns, gate, hasPower, dots, floor, layout };
   }
 
   const DEFAULT_STAGE = parseStage(MAZE, "TI-King");
@@ -286,7 +291,15 @@
     loadMaze() {
       this.map = this.stage.cells.map((row) => row.slice());
       this.dotsLeft = 0;
-      this.layDots(false);
+      // The stage's own dots and pellets first, if it has any (see parseStage).
+      if (this.stage.layout && this.stage.layout.length) {
+        for (const [r, c, cell] of this.stage.layout) {
+          this.map[r][c] = cell;
+          if (cell === DOT) this.dotsLeft++;
+        }
+      } else {
+        this.layDots(false);
+      }
     }
 
     // A new batch: a few strings of dots, each running straight along a

@@ -100,15 +100,18 @@ function connectTo(port) {
     for (const [r, c] of G.CORNERS) assert.strictEqual(G.MAZE[r][c], ".");
   });
 
-  await test("all 15 pyman stages load, every start reaching the others", () => {
-    assert.strictEqual(STAGE_LIST.length, 15);
-    assert.strictEqual(STAGES.length, 16);
+  await test("every stage in shared/stages.json loads, every start reaching the others", () => {
+    assert.ok(STAGE_LIST.length >= 15, "the 15 pyman stages at least");
+    assert.strictEqual(STAGES.length, STAGE_LIST.length + 1);
     for (const st of STAGES) {
       assert.strictEqual(st.starts.length, 4, st.name);
       assert.ok(st.spawns.length >= 1, st.name);
       assert.ok(st.floor.length > 20, st.name + " has little floor for dots");
     }
-    assert.deepStrictEqual(G.boardSize(STAGES), { rows: 22, cols: 29 });
+    // The screen fits the biggest stage.
+    assert.deepStrictEqual(G.boardSize(STAGES), {
+      rows: Math.max(...STAGES.map((st) => st.rows)), cols: Math.max(...STAGES.map((st) => st.cols)),
+    });
   });
 
   await test("random games of 1 to 4 players run to the end", () => {
@@ -329,29 +332,40 @@ function connectTo(port) {
     assert.deepStrictEqual([p.r, p.c], [stage.rows - 1, 3]);
   });
 
-  await test("dots come in random strings, batch after batch, with a power pellet", () => {
+  await test("a stage's own dots come first, then random strings, batch after batch", () => {
     const count = (m, cell) => m.map.reduce((n, row) => n + row.filter((x) => x === cell).length, 0);
-    for (const stage of STAGES) {
+    // A stage without dots or pellets starts with a random batch.
+    const bare = G.parseStage(G.MAZE.map((row) => row.replace(/[.o]/g, " ")), "bare");
+    for (const stage of [...STAGES, bare]) {
       const m = new G.Match([0, 1], [stage]);
       const floor = new Set(stage.floor.map((t) => t.join()));
       m.map.forEach((row, r) => row.forEach((cell, c) => {
         if (cell === G.DOT || cell === G.POWER) assert.ok(floor.has(r + "," + c), stage.name + ": a dot off the floor");
       }));
-      assert.ok(count(m, G.DOT) >= 3, stage.name + ": too few dots");
-      assert.strictEqual(count(m, G.POWER), 1, stage.name + ": one power pellet");
+      if (stage.layout.length) {
+        // Exactly the stage's own.
+        for (const [r, c, cell] of stage.layout) assert.strictEqual(m.map[r][c], cell, stage.name + ": the stage's own dot");
+        assert.strictEqual(count(m, G.DOT) + count(m, G.POWER), stage.layout.length, stage.name + ": nothing else");
+      } else {
+        assert.ok(count(m, G.DOT) >= 3, stage.name + ": too few dots");
+        assert.strictEqual(count(m, G.POWER), 1, stage.name + ": one power pellet");
+      }
       assert.strictEqual(m.dotsLeft, count(m, G.DOT));
-      // Eat the whole batch: a new one pops up.
+      // Eat every dot: a random batch pops up; uneaten pellets stay, and a
+      // new one comes only when none is left.
+      const powers = count(m, G.POWER);
       m.phase = "playing";
       m.ghostLimit = 0;
       m.map.forEach((row) => row.forEach((cell, c) => { if (cell === G.DOT) row[c] = G.EMPTY; }));
       m.dotsLeft = 0;
       m.update();
       assert.ok(m.dotsLeft > 0 && count(m, G.DOT) === m.dotsLeft, stage.name + ": no new batch");
-      assert.strictEqual(count(m, G.POWER), 1, stage.name + ": the uneaten pellet stays, no second one");
+      assert.strictEqual(count(m, G.POWER), Math.max(powers, 1), stage.name + ": the uneaten pellets stay, no extra one");
       assert.ok(m.events.includes("pellet"));
     }
-    const a = new G.Match([0, 1], [STAGES[0]]).map.join("/"), b = new G.Match([0, 1], [STAGES[0]]).map.join("/");
-    assert.notStrictEqual(a, b, "two rounds on one stage get different dots");
+    assert.ok(STAGES[0].layout.length > 0, "TI-King's maze has its own dots");
+    const a = new G.Match([0, 1], [bare]).map.join("/"), b = new G.Match([0, 1], [bare]).map.join("/");
+    assert.notStrictEqual(a, b, "two rounds on a stage without dots get different ones");
   });
 
   await test("tunes: guitar tab timing", () => {

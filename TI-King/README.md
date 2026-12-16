@@ -22,9 +22,12 @@ It is a separate game from TI-Man, in the same repository.
   controls wait until the bounce is over.
 - The ghost pen in the middle of every stage is closed by white gates: the
   ghosts come out, players never get in.
-- **Dots come in batches** of short strings (3 to 7 dots) along the corridors,
-  at random places, with a power pellet at the end of one of them. When the
-  last dot of a batch is eaten, the next batch pops up somewhere else.
+- **Dots come in batches.** A round starts with the stage's own dots and
+  power pellets, if it has any. After that (or from the start, on a stage
+  without any), each batch is a few short strings (3 to 7 dots) along the
+  corridors, at random places, with a power pellet at the end of one of them
+  when none is left on the board. When the last dot of a batch is eaten, the
+  next batch pops up somewhere else.
 - A **power pellet** makes its eater big for about 7 seconds. A big player is
   **20% faster**, eats ghosts and players without power; two big players
   bounce. While somebody is big, the ghosts and the small players turn blue:
@@ -197,14 +200,14 @@ magnified TI sprites) and sound uses TMS9919-style square-wave tones.
 ## Making a stage
 
 Open **/stage.html** on the running server (for example
-<http://localhost:9940/stage.html>). Paste a picture of a maze (Ctrl+V), drop
-it on the grid or open the file: it shows, faded, under a grid of tiles (28 by
-31 to start with). Set the columns and rows so that the grid lines up, then
-paint the walls over it (left button: the chosen tile, right button: floor) and
-put a `G` where the ghosts start. **GUESS WALLS** makes a first try from the
-picture, when the browser lets the page read it (Firefox's fingerprinting
-protection does not). The page checks the stage with the game's own rules;
-copy it into [shared/stages.json](shared/stages.json) and restart the server.
+<http://localhost:9940/stage.html>), choose a picture of a maze with
+**BROWSE...** (or paste or drop one), then press **GET WALLS**. The page finds
+the grid from the picture, then the walls, dots (`.`), power pellets (`o`)
+and the ghosts' pen (where it puts the `G`), and writes the stage on the
+right, checked with the game's own rules. Copy it into
+[shared/stages.json](shared/stages.json) and restart the server. Crop the
+picture to the maze first. The page needs to read the picture's pixels,
+which Firefox's fingerprinting protection does not allow.
 
 ## The start tune
 

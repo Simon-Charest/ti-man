@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TI-King stage maker</title>
+<title>Stage maker</title>
 <style>
   html, body {
     margin: 0;
@@ -15,48 +15,33 @@
     padding: 16px 24px 32px;
   }
   h1 {
-    margin: 0 0 8px;
+    margin: 0 0 14px;
     font-size: 22px;
     color: #FCFC80;
     letter-spacing: 2px;
   }
-  ol {
-    margin: 0 0 14px;
-    padding-left: 22px;
-    color: #CCCCCC;
-    line-height: 1.6;
+  .main {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    align-items: flex-start;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
   .row {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px 14px;
+    gap: 10px;
     align-items: center;
-    margin-bottom: 10px;
-  }
-  label {
-    color: #CCCCCC;
-  }
-  input[type="number"] {
-    width: 56px;
-    font: inherit;
-    background: #111;
-    color: #fff;
-    border: 1px solid #5455ED;
-    padding: 2px 4px;
-  }
-  input[type="range"] {
-    width: 110px;
-    vertical-align: middle;
-  }
-  input[type="file"] {
-    display: none;
   }
   button {
     font: inherit;
     color: #fff;
     background: #5455ED;
     border: 0;
-    padding: 4px 10px;
+    padding: 5px 12px;
     cursor: pointer;
   }
   button:hover {
@@ -67,109 +52,61 @@
     color: #777;
     cursor: default;
   }
-  button.tool.on {
-    background: #FCFC80;
-    color: #000;
+  input[type="file"] {
+    display: none;
   }
-  .gap {
-    width: 12px;
-  }
-  .main {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-    align-items: flex-start;
-  }
-  #editor {
-    display: block;
-    cursor: crosshair;
-    border: 1px solid #333;
-    touch-action: none;
-  }
-  #editor.over {
-    border-color: #FCFC80;
-  }
-  #note, #check {
-    min-height: 20px;
-    margin-top: 6px;
-    color: #CCCCCC;
-  }
-  .ok {
-    color: #5ECB5E !important;
-  }
-  .bad {
-    color: #FC5554 !important;
-  }
-  .side {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 360px;
-  }
-  textarea {
-    width: 100%;
-    height: 320px;
-    font: 13px Consolas, "Courier New", monospace;
-    background: #111;
-    color: #fff;
+  /* The picture and the text: two boxes of the same size. */
+  .box {
+    width: min(560px, 44vw);
+    height: 75vh;
     border: 1px solid #5455ED;
+    background: #111;
     box-sizing: border-box;
   }
-  .legend {
-    color: #999;
-    line-height: 1.6;
+  div.box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  kbd {
-    color: #FCFC80;
+  #picture {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  #status {
+    min-height: 18px;
+    color: #CCCCCC;
+  }
+  #status.ok {
+    color: #5ECB5E;
+  }
+  #status.bad {
+    color: #FC5554;
+  }
+  textarea {
+    font: 13px Consolas, "Courier New", monospace;
+    color: #fff;
+    resize: none;
   }
 </style>
 </head>
 <body>
-<h1>TI-KING STAGE MAKER</h1>
-<ol>
-  <li>Paste a picture of a maze (<kbd>Ctrl+V</kbd>), drop it on the grid or <button id="open" type="button">OPEN A PICTURE</button>
-    &nbsp;(optional; crop it to the maze first).</li>
-  <li>Set the columns and rows so that the grid lines up with the maze.</li>
-  <li>Paint the walls over the picture: <kbd>left button</kbd> paints the chosen tile, <kbd>right button</kbd> paints floor.</li>
-  <li>Put a <kbd>G</kbd> where the ghosts start, then copy the text into <kbd>shared/stages.json</kbd> and restart the server.</li>
-</ol>
+<h1>STAGE MAKER</h1>
 <input id="file" type="file" accept="image/*">
 
-<div class="row">
-  <label>Columns <input id="cols" type="number" min="5" max="60" value="28"></label>
-  <label>Rows <input id="rows" type="number" min="5" max="60" value="31"></label>
-  <span class="gap"></span>
-  <label>Picture <input id="fade" type="range" min="0" max="100" value="60"></label>
-  <button id="guess" type="button" disabled>GUESS WALLS FROM THE PICTURE</button>
-</div>
-<div class="row" id="tools"></div>
-<div class="row">
-  <button id="mirror" type="button">MIRROR LEFT TO RIGHT</button>
-  <button id="undo" type="button">UNDO (Ctrl+Z)</button>
-  <button id="clear" type="button">CLEAR</button>
-</div>
-
 <div class="main">
-  <div>
-    <canvas id="editor" aria-label="The stage's tiles over the picture: click or drag to paint"></canvas>
-    <div id="check"></div>
-    <div id="note"></div>
+  <div class="side">
+    <div class="row">
+      <button id="browse" type="button">BROWSE...</button>
+    </div>
+    <div class="box"><canvas id="picture" width="640" height="480"></canvas></div>
+    <div id="status"></div>
   </div>
   <div class="side">
-    <textarea id="out" spellcheck="false" aria-label="The stage as JSON"></textarea>
     <div class="row">
-      <button id="copy" type="button">COPY</button>
-      <button id="load" type="button">LOAD FROM TEXT</button>
+      <button id="walls" type="button" disabled>GET WALLS</button>
     </div>
-    <div class="legend">
-      Add the text to the list in <kbd>shared/stages.json</kbd>, with a comma<br>
-      between stages. To change a stage, paste its rows here and<br>
-      press LOAD FROM TEXT.<br><br>
-      Only walls really matter: the game lays dots and power pellets<br>
-      at random. <kbd>-</kbd> gates let only the ghosts out of their pen.<br>
-      Player starts are optional (default: the four corners). An<br>
-      opening on an outer edge is a tunnel to the opposite edge.
-    </div>
+    <textarea id="out" class="box" spellcheck="false" aria-label="The stage, ready for shared/stages.json"></textarea>
   </div>
 </div>
 
@@ -177,459 +114,309 @@
 <script>
 "use strict";
 
+// The stage maker: a picture of a maze in, the rows of a stage out.
+//   - The grid is found from the picture: the tile size whose boundaries
+//     line up with the most wall edges.
+//   - Each tile is then wall, floor, dot (.) or power pellet (o), by its
+//     colours (the floor: the darkest main colour; the walls: the other main
+//     colours); floor walled off from the rest becomes wall, except the
+//     ghosts' pen nearest the middle, which gets the ghosts' G (and a gate,
+//     if the picture closes it).
+// Pixels are read from the canvas on the page: some browsers give nothing
+// back from a canvas made only for reading.
 (() => {
   const $ = (id) => document.getElementById(id);
-  const WALL_COLOUR = "#7D76FC";
-  const TOOLS = [
-    ["X", "WALL"], [" ", "FLOOR"], ["o", "POWER"], ["G", "GHOSTS (G)"], ["-", "GATE"],
-    ["1", "P1"], ["2", "P2"], ["3", "P3"], ["4", "P4"],
-  ];
-  const MARKS = { G: "#FF9BD5", 1: "#FCFC80", 2: "#FC5554", 3: "#42EBF5", 4: "#C95BBA", ".": "#FFFFFF", o: "#FFFFFF", f: "#FC5554" };
+  const MAX_SIDE = 900;          // The picture is read at most this big...
+  const MIN_SIDE = 420;          // ...and at least this big.
+  const MIN_TILES = 10, MAX_TILES = 60;
 
-  let picture = null; // The pasted picture (an <img>), shown under the tiles.
-  let tool = "X";
-  let grid = blank(28, 31);
-  const history = [];
+  let picture = null;
+  let found = null;              // { grid, cols, rows } after GET WALLS
 
-  function blank(cols, rows) {
-    return Array.from({ length: rows }, (_, r) =>
-      Array.from({ length: cols }, (_, c) => (r === 0 || c === 0 || r === rows - 1 || c === cols - 1 ? "X" : " ")));
+  function status(text, kind) {
+    $("status").textContent = text;
+    $("status").className = kind || "";
   }
-
-  function remember() {
-    history.push(grid.map((row) => row.slice()));
-    if (history.length > 100) history.shift();
-  }
-
-  function note(text, kind) {
-    $("note").textContent = text;
-    $("note").className = kind || "";
-  }
-
-  // --- The grid of tiles, over the picture ---
-
-  // Tiles as big as fit beside the text box, 8 to 24 pixels.
-  function tileSize() {
-    const cols = grid[0].length, rows = grid.length;
-    const room = Math.max(300, Math.min(window.innerWidth - 480, 900));
-    return Math.max(8, Math.min(24, Math.floor(room / cols), Math.floor((window.innerHeight - 220) / rows)));
-  }
-
-  function render() {
-    const canvas = $("editor");
-    const rows = grid.length, cols = grid[0].length, t = tileSize();
-    canvas.width = cols * t;
-    canvas.height = rows * t;
-    const g = canvas.getContext("2d");
-    g.fillStyle = "#000";
-    g.fillRect(0, 0, canvas.width, canvas.height);
-    // The picture is stretched over the whole grid; walls go over it,
-    // see-through, so both can be seen.
-    const fade = +$("fade").value / 100;
-    if (picture && fade > 0) {
-      g.globalAlpha = fade;
-      g.drawImage(picture, 0, 0, canvas.width, canvas.height);
-      g.globalAlpha = 1;
-    }
-    const over = picture && fade > 0;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const ch = grid[r][c], x = c * t, y = r * t;
-        if (ch === "X") {
-          g.globalAlpha = over ? 0.75 : 1;
-          g.fillStyle = WALL_COLOUR;
-          g.fillRect(x, y, t, t);
-          g.globalAlpha = 1;
-        } else if (ch === "-") {
-          g.fillStyle = "#FFFFFF";
-          g.fillRect(x, y + t / 2 - 2, t, 4);
-        } else if (ch === "o" || ch === ".") {
-          g.fillStyle = "#FFFFFF";
-          g.beginPath();
-          g.arc(x + t / 2, y + t / 2, ch === "o" ? t * 0.32 : t * 0.12, 0, Math.PI * 2);
-          g.fill();
-        } else if (ch !== " ") {
-          g.fillStyle = MARKS[ch] || "#FFFFFF";
-          g.font = "bold " + Math.round(t * 0.8) + "px Consolas, monospace";
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.fillText(ch, x + t / 2, y + t / 2 + 1);
-        }
-      }
-    }
-    g.strokeStyle = over ? "rgba(252, 252, 128, 0.35)" : "rgba(255, 255, 255, 0.1)";
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let c = 1; c < cols; c++) { g.moveTo(c * t + 0.5, 0); g.lineTo(c * t + 0.5, canvas.height); }
-    for (let r = 1; r < rows; r++) { g.moveTo(0, r * t + 0.5); g.lineTo(canvas.width, r * t + 0.5); }
-    g.stroke();
-    output();
-  }
-
-  // A new number of columns or rows keeps what fits and adds floor.
-  function resizeGrid() {
-    const cols = Math.max(5, Math.min(60, +$("cols").value || 28));
-    const rows = Math.max(5, Math.min(60, +$("rows").value || 31));
-    if (cols === grid[0].length && rows === grid.length) return;
-    remember();
-    const old = grid;
-    grid = blank(cols, rows).map((row, r) => row.map((ch, c) => {
-      const edge = r === 0 || c === 0 || r === rows - 1 || c === cols - 1;
-      return !edge && r < old.length - 1 && c < old[0].length - 1 ? old[r][c] : ch;
-    }));
-    render();
-  }
-
-  // --- Painting ---
-
-  let paintWith = null;
-  function paint(e) {
-    const rect = $("editor").getBoundingClientRect();
-    const c = Math.floor((e.clientX - rect.left) / rect.width * grid[0].length);
-    const r = Math.floor((e.clientY - rect.top) / rect.height * grid.length);
-    if (r < 0 || c < 0 || r >= grid.length || c >= grid[0].length || grid[r][c] === paintWith) return;
-    // A player starts in one place only.
-    if ("1234".includes(paintWith)) {
-      for (const row of grid) for (let i = 0; i < row.length; i++) if (row[i] === paintWith) row[i] = " ";
-    }
-    grid[r][c] = paintWith;
-    render();
-  }
-
-  $("editor").addEventListener("contextmenu", (e) => e.preventDefault());
-  $("editor").addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    remember();
-    paintWith = e.button === 2 ? " " : tool;
-    $("editor").setPointerCapture(e.pointerId);
-    paint(e);
-  });
-  $("editor").addEventListener("pointermove", (e) => {
-    if (paintWith !== null && !"1234".includes(paintWith)) paint(e);
-  });
-  for (const type of ["pointerup", "pointercancel"]) {
-    $("editor").addEventListener(type, () => { paintWith = null; });
-  }
-
-  for (const [ch, name] of TOOLS) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "tool" + (ch === tool ? " on" : "");
-    b.textContent = name;
-    b.addEventListener("click", () => {
-      tool = ch;
-      for (const other of document.querySelectorAll("button.tool")) other.classList.toggle("on", other === b);
-    });
-    $("tools").appendChild(b);
-  }
-
-  // The left half, walls and floor, copied onto the right half.
-  $("mirror").addEventListener("click", () => {
-    remember();
-    const cols = grid[0].length;
-    for (const row of grid) {
-      for (let c = 0; c < Math.floor(cols / 2); c++) {
-        const from = row[c], to = cols - 1 - c;
-        if ("X o".includes(from) && "X .o".includes(row[to])) row[to] = from;
-      }
-    }
-    render();
-  });
-
-  function undo() {
-    if (!history.length) return;
-    grid = history.pop();
-    $("cols").value = grid[0].length;
-    $("rows").value = grid.length;
-    render();
-  }
-  $("undo").addEventListener("click", undo);
-  window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "z" && document.activeElement !== $("out")) {
-      e.preventDefault();
-      undo();
-    }
-  });
-
-  $("clear").addEventListener("click", () => {
-    remember();
-    grid = blank(grid[0].length, grid.length);
-    render();
-  });
-
-  for (const id of ["cols", "rows"]) $(id).addEventListener("change", resizeGrid);
-  $("fade").addEventListener("input", render);
-  window.addEventListener("resize", render);
 
   // --- The picture ---
 
-  function loadPicture(blob) {
+  function load(blob) {
     if (!blob || !blob.type.startsWith("image/")) return;
-    const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => {
       picture = img;
-      $("guess").disabled = false;
-      note("Picture loaded. Set the columns and rows, then paint the walls (or try GUESS WALLS).");
-      render();
+      found = null;
+      $("walls").disabled = false;
+      $("out").value = "";
+      status("");
+      draw();
     };
-    img.src = url;
+    img.src = URL.createObjectURL(blob);
   }
 
+  // The picture, read at a size big enough for the small dots.
+  function pictureSize() {
+    const w = picture.naturalWidth, h = picture.naturalHeight;
+    const k = Math.min(MAX_SIDE / Math.max(w, h), Math.max(1, MIN_SIDE / Math.min(w, h)));
+    return [Math.round(w * k), Math.round(h * k)];
+  }
+
+  // The picture, and once found the walls over it, see-through.
+  function draw() {
+    const c = $("picture");
+    const [w, h] = pictureSize();
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.drawImage(picture, 0, 0, w, h);
+    if (!found) return;
+    const { tw, th, ox, oy } = found;
+    for (let r = 0; r < found.rows; r++) {
+      for (let col = 0; col < found.cols; col++) {
+        const ch = found.grid[r][col];
+        if (ch === "X") {
+          g.fillStyle = "rgba(84, 85, 237, 0.55)";
+          g.fillRect(ox + col * tw, oy + r * th, tw, th);
+        } else if (ch === "G" || ch === "-") {
+          g.fillStyle = "rgba(255, 155, 213, 0.8)";
+          g.fillRect(ox + col * tw + tw * 0.25, oy + r * th + th * 0.25, tw * 0.5, th * 0.5);
+        }
+      }
+    }
+  }
+
+  $("browse").addEventListener("click", () => $("file").click());
+  $("file").addEventListener("change", () => load($("file").files[0]));
   window.addEventListener("paste", (e) => {
     if (document.activeElement === $("out")) return;
     for (const item of e.clipboardData.items) {
-      if (item.type.startsWith("image/")) {
-        e.preventDefault();
-        loadPicture(item.getAsFile());
-        return;
-      }
+      if (item.type.startsWith("image/")) { e.preventDefault(); load(item.getAsFile()); return; }
     }
   });
-  $("open").addEventListener("click", () => $("file").click());
-  $("file").addEventListener("change", () => loadPicture($("file").files[0]));
-  $("editor").addEventListener("dragover", (e) => { e.preventDefault(); $("editor").classList.add("over"); });
-  $("editor").addEventListener("dragleave", () => $("editor").classList.remove("over"));
-  $("editor").addEventListener("drop", (e) => {
-    e.preventDefault();
-    $("editor").classList.remove("over");
-    loadPicture(e.dataTransfer.files[0]);
-  });
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => { e.preventDefault(); load(e.dataTransfer.files[0]); });
 
-  // A first guess: the tiles split into bright and dark ones (by how bright
-  // the middle of each tile is), and the kind that makes most of the outer
-  // border is wall, as it is in nearly every maze. Floor closed off from the
-  // rest (the inside of walls drawn as outlines) becomes wall too.
-  // Some browsers (Firefox's fingerprinting protection, for one) do not let
-  // a page read a picture's pixels: then it says so.
-  const SAMPLE = 10; // Pixels per tile when looking at the picture.
-  $("guess").addEventListener("click", () => {
-    if (!picture) return;
-    const cols = grid[0].length, rows = grid.length;
-    // Read on the grid itself, a canvas on the page: some browsers (Firefox,
-    // with some graphics cards) give back nothing from a canvas made only
-    // for reading. render() at the end draws the grid again.
-    const c = $("editor");
-    c.width = cols * SAMPLE;
-    c.height = rows * SAMPLE;
-    const g = c.getContext("2d");
-    g.globalAlpha = 1;
-    g.drawImage(picture, 0, 0, c.width, c.height);
-    let data;
-    try {
-      data = g.getImageData(0, 0, c.width, c.height).data;
-    } catch (e) {
-      data = null;
-    }
-    // A picture that reads back as one flat colour was not read at all.
-    const flat = !data || data.every((v, i) => v === data[i % 4]);
-    if (flat || !canReadPixels()) {
-      render();
-      note("This browser does not let the page read the picture, so walls cannot be guessed. Paint them over the picture instead.", "bad");
-      return;
-    }
-    // How bright the middle of each tile is: its brightest channel, so that
-    // blue walls count as bright.
-    const light = [];
-    for (let r = 0; r < rows; r++) {
-      for (let col = 0; col < cols; col++) {
-        let sum = 0, n = 0;
-        for (let y = 2; y < SAMPLE - 2; y++) {
-          for (let x = 2; x < SAMPLE - 2; x++) {
-            const i = ((r * SAMPLE + y) * c.width + col * SAMPLE + x) * 4;
-            sum += Math.max(data[i], data[i + 1], data[i + 2]);
-            n++;
-          }
-        }
-        light.push(sum / n);
-      }
-    }
-    const cut = otsu(light);
-    let bright = 0, border = 0;
-    for (let r = 0; r < rows; r++) {
-      for (let col = 0; col < cols; col++) {
-        if (r > 0 && col > 0 && r < rows - 1 && col < cols - 1) continue;
-        border++;
-        if (light[r * cols + col] > cut) bright++;
-      }
-    }
-    const wallIsBright = bright * 2 >= border;
-    const isWall = (t) => (light[t] > cut) === wallIsBright;
-
-    // That split finds the walls' colour and the floor's. Then, tile by
-    // tile: mostly the walls' colour is wall; a good part of another bright
-    // colour (a power pellet, often yellow or white, and too big for a dot)
-    // is a pellet on the floor; anything else is floor (dots included).
-    const pixelsOf = (r, col, each) => {
-      for (let y = 2; y < SAMPLE - 2; y++) {
-        for (let x = 2; x < SAMPLE - 2; x++) {
-          const i = ((r * SAMPLE + y) * c.width + col * SAMPLE + x) * 4;
-          each([data[i], data[i + 1], data[i + 2]]);
-        }
-      }
-    };
-    const median = (want) => {
-      const chans = [[], [], []];
-      for (let r = 0; r < rows; r++) {
-        for (let col = 0; col < cols; col++) {
-          if (isWall(r * cols + col) === want) pixelsOf(r, col, (p) => p.forEach((v, k) => chans[k].push(v)));
-        }
-      }
-      return chans.map((list) => (list.sort((a, b) => a - b), list[list.length >> 1] || 0));
-    };
-    const wallRef = median(true), floorRef = median(false);
-    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    const near = Math.max(40, distance(wallRef, floorRef) / 2);
-    remember();
-    let pellets = 0;
-    for (let r = 0; r < rows; r++) {
-      for (let col = 0; col < cols; col++) {
-        if ("G-1234".includes(grid[r][col])) continue;
-        let all = 0, wallHits = 0, other = 0;
-        pixelsOf(r, col, (p) => {
-          all++;
-          if (distance(p, wallRef) < near) wallHits++;
-          else if (Math.max(...p) > 140 && distance(p, floorRef) > near) other++;
-        });
-        let ch = " ";
-        if (wallHits / all >= 0.5) ch = "X";
-        else if (other / all >= 0.2) { ch = "o"; pellets++; }
-        grid[r][col] = ch;
-      }
-    }
-    fillClosed();
-    // Almost no floor: the picture was not told apart; better nothing.
-    const floor = grid.flat().filter((ch) => ch !== "X").length;
-    if (floor < rows * cols * 0.1) {
-      grid = history.pop();
-      render();
-      note("Could not tell the walls from the floor in this picture. Paint them over it instead.", "bad");
-      return;
-    }
-    note("Walls" + (pellets ? " and " + pellets + " power pellets" : "") + " guessed: fix them by hand where needed.", "ok");
-    render();
-  });
+  // --- Reading it ---
 
   // Whether the page may read back what it draws: a known colour drawn,
   // read and compared. Fingerprinting protections refuse, or scramble it.
   function canReadPixels() {
     try {
-      const c = document.createElement("canvas");
-      c.width = c.height = 4;
-      const g = c.getContext("2d");
+      const g = $("picture").getContext("2d");
       g.fillStyle = "rgb(200, 40, 120)";
-      g.fillRect(0, 0, 4, 4);
-      const d = g.getImageData(0, 0, 4, 4).data;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i] !== 200 || d[i + 1] !== 40 || d[i + 2] !== 120) return false;
-      }
+      g.fillRect(0, 0, 2, 2);
+      const d = g.getImageData(0, 0, 2, 2).data;
+      for (let i = 0; i < d.length; i += 4) if (d[i] !== 200 || d[i + 1] !== 40 || d[i + 2] !== 120) return false;
       return true;
     } catch (e) {
       return false;
     }
   }
 
-  // The cut that best splits the values into two groups (Otsu's method).
-  function otsu(values) {
-    const sorted = [...values].sort((a, b) => a - b);
-    const total = sorted.reduce((t, v) => t + v, 0);
-    let best = sorted[0], bestScore = -1, sumLow = 0;
-    for (let i = 0; i < sorted.length - 1; i++) {
-      sumLow += sorted[i];
-      const nLow = i + 1, nHigh = sorted.length - nLow;
-      const diff = sumLow / nLow - (total - sumLow) / nHigh;
-      const score = nLow * nHigh * diff * diff;
-      if (score > bestScore) { bestScore = score; best = (sorted[i] + sorted[i + 1]) / 2; }
+  // How many tiles across, and where the first one starts, from the wall
+  // edges along that direction: edges[i] counts where a wall begins or ends
+  // at position i. Maze walls begin and end on tile boundaries, so the right
+  // tile size lines its comb of boundaries up with the most edges. Every
+  // other boundary of the right comb lines up as well, so the finest comb
+  // that does about as well as the best wins.
+  function grid1d(edges, length) {
+    const e = edges.map((v, i) => v + 0.5 * ((edges[i - 1] || 0) + (edges[i + 1] || 0)));
+    const results = [];
+    for (let n = MIN_TILES; n <= Math.min(MAX_TILES, Math.floor(length / 5)); n++) {
+      const t = length / n;
+      let best = -1, at = 0;
+      for (let phase = 0; phase < t; phase += 0.5) {
+        let sum = 0, teeth = 0;
+        for (let x = phase; x < length; x += t) { sum += e[Math.round(x)] || 0; teeth++; }
+        if (teeth && sum / teeth > best) { best = sum / teeth; at = phase; }
+      }
+      results.push({ n, score: best, offset: at > t / 2 ? at - t : at });
     }
-    return best;
+    const top = Math.max(...results.map((r) => r.score));
+    const fine = results.filter((r) => r.score >= top * 0.8);
+    return fine[fine.length - 1];
   }
 
-  // Floor that the biggest open area cannot reach becomes wall. Edges wrap,
-  // as in the game.
-  function fillClosed() {
+  $("walls").addEventListener("click", () => {
+    if (!picture) return;
+    found = null;
+    draw();
+    const c = $("picture"), w = c.width, h = c.height;
+    let data = null;
+    try { data = c.getContext("2d").getImageData(0, 0, w, h).data; } catch (e) { /* refused */ }
+    const flat = !data || data.every((v, i) => v === data[i % 4]);
+    if (flat || !canReadPixels()) {
+      draw();
+      status("This browser does not let the page read the picture (in Firefox: the fingerprinting protection).", "bad");
+      return;
+    }
+    draw(); // canReadPixels drew on a corner.
+
+    // Colours, in coarse buckets: the floor is the darkest colour that covers
+    // a good part of the picture (the corridors); the walls are the main
+    // colours that are not floor, however many (fill, outline, shading);
+    // anything else, bright, is a dot or a power pellet.
+    const px = (i) => [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const buckets = (keep) => {
+      const map = new Map();
+      let total = 0;
+      for (let i = 0; i < w * h; i += 2) {
+        const p = px(i);
+        if (keep && !keep(p)) continue;
+        total++;
+        const key = (p[0] >> 5) << 6 | (p[1] >> 5) << 3 | (p[2] >> 5);
+        const e = map.get(key) || { n: 0, sum: [0, 0, 0] };
+        e.n++;
+        for (let k = 0; k < 3; k++) e.sum[k] += p[k];
+        map.set(key, e);
+      }
+      return [...map.values()].map((e) => ({ share: e.n / total, colour: e.sum.map((v) => v / e.n) }))
+        .sort((x, y) => y.share - x.share);
+    };
+    const all = buckets();
+    const big = all.filter((e) => e.share >= 0.1);
+    const floorRef = (big.length ? big : all).reduce((x, y) =>
+      (Math.max(...y.colour) < Math.max(...x.colour) ? y : x)).colour;
+    const notFloor = (p) => distance(p, floorRef) > 60;
+    const wallRefs = buckets(notFloor).filter((e) => e.share >= 0.03).map((e) => e.colour);
+    if (!wallRefs.length) {
+      status("No walls found in this picture.", "bad");
+      return;
+    }
+    // Per pixel: 0 floor, 1 wall, 2 spot (dot or pellet).
+    const kind = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const p = px(i);
+      if (!notFloor(p)) kind[i] = 0;
+      else if (wallRefs.some((ref) => distance(p, ref) < 60)) kind[i] = 1;
+      else kind[i] = Math.max(...p) > 120 ? 2 : 1;
+    }
+
+    // The grid, from the edges between wall and the rest, across and down.
+    const isWall = (i) => kind[i] === 1;
+    const across = new Array(w).fill(0), down = new Array(h).fill(0);
+    for (let y = 0; y < h; y++) {
+      for (let x = 1; x < w; x++) if (isWall(y * w + x) !== isWall(y * w + x - 1)) across[x]++;
+    }
+    for (let y = 1; y < h; y++) {
+      for (let x = 0; x < w; x++) if (isWall(y * w + x) !== isWall((y - 1) * w + x)) down[y]++;
+    }
+    const gx = grid1d(across, w), gy = grid1d(down, h);
+    const tw = w / gx.n, th = h / gy.n;
+    // Whole tiles only, from the first boundary found.
+    const cols = Math.round((w - gx.offset) / tw - 0.3), rows = Math.round((h - gy.offset) / th - 0.3);
+    const ox = gx.offset, oy = gy.offset;
+
+    // Tile by tile, its middle only: mostly wall is wall; a good part of
+    // spot is a power pellet, a little a dot; the rest is floor.
+    const grid = [];
+    for (let r = 0; r < rows; r++) {
+      const line = [];
+      for (let col = 0; col < cols; col++) {
+        const x0 = Math.max(0, Math.floor(ox + col * tw + tw * 0.2)), x1 = Math.min(w, Math.ceil(ox + (col + 1) * tw - tw * 0.2));
+        const y0 = Math.max(0, Math.floor(oy + r * th + th * 0.2)), y1 = Math.min(h, Math.ceil(oy + (r + 1) * th - th * 0.2));
+        let n = 0, walls = 0, spots = 0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            n++;
+            const k = kind[y * w + x];
+            if (k === 1) walls++;
+            else if (k === 2) spots++;
+          }
+        }
+        let ch = " ";
+        if (n && walls / n >= 0.5) ch = "X";
+        else if (n && spots / n >= 0.15) ch = "o";
+        else if (spots >= 2 && spots / n >= 0.02) ch = ".";
+        line.push(ch);
+      }
+      grid.push(line);
+    }
+    closeOff(grid);
+    found = { grid, cols, rows, ox, oy, tw, th };
+    draw();
+    output();
+  });
+
+  // Floor that the biggest open area cannot reach becomes wall (the inside
+  // of walls drawn as outlines), except the area nearest the middle, which
+  // is taken as the ghosts' pen: it gets a G, and a gate above it if the
+  // picture closes it. Without such an area, the G goes on the floor tile
+  // nearest the middle. Edges wrap, as in the game.
+  function closeOff(grid) {
     const rows = grid.length, cols = grid[0].length;
-    const seen = grid.map((row) => row.map(() => -1));
-    const open = (r, c) => grid[r][c] !== "X" && grid[r][c] !== "-";
+    const area = grid.map((line) => line.map(() => -1));
     const areas = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (!open(r, c) || seen[r][c] >= 0) continue;
-        const id = areas.length;
-        let n = 0;
+        if (grid[r][c] === "X" || area[r][c] >= 0) continue;
+        const tiles = [];
         const queue = [[r, c]];
-        seen[r][c] = id;
+        area[r][c] = areas.length;
         while (queue.length) {
           const [qr, qc] = queue.pop();
-          n++;
+          tiles.push([qr, qc]);
           for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const nr = (qr + dr + rows) % rows, nc = (qc + dc + cols) % cols;
-            if (!open(nr, nc) || seen[nr][nc] >= 0) continue;
-            seen[nr][nc] = id;
+            if (grid[nr][nc] === "X" || area[nr][nc] >= 0) continue;
+            area[nr][nc] = areas.length;
             queue.push([nr, nc]);
           }
         }
-        areas.push(n);
+        areas.push(tiles);
       }
     }
     if (!areas.length) return;
-    const keep = areas.indexOf(Math.max(...areas));
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) if (seen[r][c] >= 0 && seen[r][c] !== keep && " o.".includes(grid[r][c])) grid[r][c] = "X";
+    const main = areas.reduce((best, a, i) => (a.length > areas[best].length ? i : best), 0);
+    const mr = (rows - 1) / 2, mc = (cols - 1) / 2;
+    const off = ([r, c]) => Math.hypot(r - mr, c - mc);
+    const nearest = (tiles) => tiles.reduce((a, b) => (off(b) < off(a) ? b : a));
+    // The pen: the closed-off area (of 2 tiles or more) nearest the middle.
+    let pen = -1;
+    areas.forEach((tiles, i) => {
+      if (i === main || tiles.length < 2) return;
+      const d = off(nearest(tiles));
+      if (d < rows / 4 && (pen < 0 || d < off(nearest(areas[pen])))) pen = i;
+    });
+    areas.forEach((tiles, i) => {
+      if (i !== main && i !== pen) for (const [r, c] of tiles) grid[r][c] = "X";
+    });
+    if (pen >= 0) {
+      const tiles = areas[pen];
+      for (const [r, c] of tiles) grid[r][c] = " ";
+      const [gr, gc] = nearest(tiles);
+      grid[gr][gc] = "G";
+      // A gate: the wall above the pen's top that opens onto the maze, the
+      // one nearest the middle.
+      const top = Math.min(...tiles.map(([r]) => r));
+      const gates = tiles.filter(([r, c]) => r === top && top >= 2 && grid[r - 1][c] === "X" && area[r - 2][c] === main);
+      if (gates.length) {
+        const [r, c] = gates.reduce((a, b) => (Math.abs(b[1] - mc) < Math.abs(a[1] - mc) ? b : a));
+        grid[r - 1][c] = "-";
+      }
+    } else {
+      const floor = areas[main].filter(([r, c]) => grid[r][c] === " ");
+      if (floor.length) {
+        const [gr, gc] = nearest(floor);
+        grid[gr][gc] = "G";
+      }
     }
   }
 
   // --- The stage as text ---
 
-  const lines = () => grid.map((row) => row.join(""));
-
   function output() {
-    $("out").value = "\t[\n" + lines().map((line) => "\t\t" + JSON.stringify(line)).join(",\n") + "\n\t]";
-    // The game's own check: what the server would say on loading it.
-    const el = $("check");
+    const lines = found.grid.map((line) => line.join(""));
+    $("out").value = "\t[\n" + lines.map((line) => "\t\t" + JSON.stringify(line)).join(",\n") + "\n\t]";
     try {
-      const stage = window.TIKing.parseStage(lines(), "This stage");
-      el.textContent = `OK: ${stage.cols} x ${stage.rows}, ready for the game.`;
-      el.className = "ok";
+      const stage = window.TIKing.parseStage(lines, "Stage");
+      status(`${stage.cols} x ${stage.rows}: ready to copy into shared/stages.json.`, "ok");
     } catch (e) {
-      el.textContent = e.message.replace("This stage: ", "Not ready yet: ");
-      el.className = "bad";
+      status(e.message.replace("Stage: ", "Not ready: ") + " (fix it in the text).", "bad");
     }
   }
 
-  $("copy").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText($("out").value);
-      $("copy").textContent = "COPIED";
-    } catch (e) {
-      $("out").select();
-      $("copy").textContent = "PRESS CTRL+C";
-    }
-    setTimeout(() => { $("copy").textContent = "COPY"; }, 1500);
-  });
-
-  // Rows pasted as JSON (with or without the outer brackets) or as plain lines.
-  $("load").addEventListener("click", () => {
-    const text = $("out").value.trim().replace(/,\s*$/, "");
-    let rows;
-    try {
-      rows = JSON.parse(text.startsWith("[") ? text : "[" + text + "]");
-      if (Array.isArray(rows) && rows.length === 1 && Array.isArray(rows[0])) rows = rows[0];
-    } catch (e) {
-      rows = text.split(/\r?\n/).filter((line) => line.length);
-    }
-    if (!Array.isArray(rows) || !rows.length || rows.some((line) => typeof line !== "string")) {
-      note("Could not read rows from the text.", "bad");
-      return;
-    }
-    remember();
-    const width = Math.max(...rows.map((line) => line.length));
-    grid = rows.map((line) => [...line.padEnd(width, " ")].map((ch) => (ch === "#" ? "X" : ch)));
-    $("cols").value = width;
-    $("rows").value = rows.length;
-    render();
-  });
-
-  render();
 })();
 </script>
 </body>
