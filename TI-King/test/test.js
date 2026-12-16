@@ -544,7 +544,8 @@ function connectTo(port) {
       ws.json({ t: "hello", id: "hhhhhhhhhhhh", new: true });
       const room = await ws.wait((m) => m.t === "room");
       assert.strictEqual(room.highScore, 54321);
-      ws.json({ t: "join", dev: "key:0" });
+      ws.json({ t: "join", dev: "touch:0" }); // The mobile mode's arrows.
+      await ws.wait((m) => m.t === "room" && m.slots[0].mine && m.slots[0].dev === "touch:0");
       ws.json({ t: "start" });
       const state = await ws.wait((m) => m.t === "state");
       assert.strictEqual(state.highScore, 54321);

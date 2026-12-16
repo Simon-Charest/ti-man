@@ -81,6 +81,7 @@
   function deviceName(dev) {
     if (!dev) return "";
     const [kind, n] = dev.split(":");
+    if (kind === "touch") return "TOUCH";
     return kind === "key" ? KEY_SETS[Number(n)].name : "PAD " + (Number(n) + 1);
   }
 
@@ -406,6 +407,7 @@
         if (hashRoom() && hashRoom() !== this.code) location.reload();
       });
 
+      this.setupTouch();
       this.resize();
       window.addEventListener("resize", () => this.resize());
       window.addEventListener("keydown", (e) => this.onKey(e));
@@ -457,11 +459,18 @@
     // that the pixels stay sharp, and never bigger than the window.
     resize() {
       const dpr = window.devicePixelRatio || 1;
-      let below = 8;
-      for (const el of document.body.children) {
-        if (el.id !== "game" && el.tagName !== "SCRIPT") below += el.offsetHeight;
+      // Room left by the other things on the page: the touch controls sit
+      // under the game, or beside it when the body lays out in a row.
+      const row = getComputedStyle(document.body).flexDirection === "row";
+      let side = 0, below = 8;
+      for (const el of document.querySelectorAll("#touch, #arrows, #start")) {
+        if (getComputedStyle(el).display === "contents") continue;
+        if (el.id === "touch" ? row : !row) continue;
+        const box = el.getBoundingClientRect(), css = getComputedStyle(el);
+        if (row) side += box.width + parseFloat(css.marginLeft) + parseFloat(css.marginRight);
+        else below += box.height;
       }
-      const fit = Math.min(window.innerWidth / this.screenW, (window.innerHeight - below) / this.screenH);
+      const fit = Math.min((window.innerWidth - side) / this.screenW, (window.innerHeight - below) / this.screenH);
       this.scale = Math.max(1, Math.floor(fit * dpr));
       this.canvas.width = this.screenW * this.scale;
       this.canvas.height = this.screenH * this.scale;
@@ -621,6 +630,60 @@
     escape() {
       if (this.room && this.room.playing && this.room.slots.some((s) => s.mine)) this.send({ t: "quit" });
       else this.send({ t: "leave" });
+    }
+
+    // Mobile mode, on touch screens (or forced with ?mobile=1, off with
+    // ?mobile=0): on-screen arrows steer one player, the "touch" device,
+    // and START joins and starts. A finger can slide from arrow to arrow.
+    setupTouch() {
+      const forced = new URLSearchParams(location.search).get("mobile");
+      const on = forced ? forced === "1" : matchMedia("(pointer: coarse)").matches;
+      document.body.classList.toggle("mobile", on);
+      if (!on) return;
+      const dev = "touch:0";
+      const arrows = document.getElementById("arrows");
+      const start = document.getElementById("start");
+      let held = 0;
+      const show = (d) => {
+        for (const el of arrows.children) el.classList.toggle("on", Number(el.dataset.d) === d);
+      };
+      // The direction is the side of the cross the finger is on.
+      const aim = (e) => {
+        const box = arrows.getBoundingClientRect();
+        const x = e.clientX - box.left - box.width / 2, y = e.clientY - box.top - box.height / 2;
+        if (Math.max(Math.abs(x), Math.abs(y)) < box.width / 10) return;
+        const d = Math.abs(x) > Math.abs(y) ? (x > 0 ? 2 : 4) : (y > 0 ? 3 : 1);
+        if (d === held) return;
+        held = d;
+        show(d);
+        this.deviceDirection(dev, d);
+      };
+      arrows.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.sound.unlock();
+        arrows.setPointerCapture(e.pointerId);
+        held = 0;
+        aim(e);
+      });
+      arrows.addEventListener("pointermove", (e) => { if (arrows.hasPointerCapture(e.pointerId)) aim(e); });
+      const release = () => { held = 0; show(0); };
+      arrows.addEventListener("pointerup", release);
+      arrows.addEventListener("pointercancel", release);
+
+      start.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.sound.unlock();
+        start.classList.add("on");
+        if (!this.room) return;
+        if (this.slotOf(dev) < 0) this.send({ t: "join", dev });
+        if (!this.room.playing) this.send({ t: "start" });
+      });
+      for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+        start.addEventListener(type, () => start.classList.remove("on"));
+      }
+      // No zooming or page menus from taps that miss a button.
+      document.addEventListener("contextmenu", (e) => e.preventDefault());
+      document.addEventListener("dblclick", (e) => e.preventDefault());
     }
 
     // Controllers: D-pad or left stick steer, A joins, B leaves, Start starts.

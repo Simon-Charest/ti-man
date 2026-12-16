@@ -87,6 +87,12 @@ player with the most wins.
 | Stop the game for everyone, back to the title screen (wins and scores are kept for the next game) | Esc or Backspace | Back / Select |
 | Leave (lobby only) | Esc or Backspace (all local players) | B |
 
+On a phone or tablet the page turns to **mobile mode**: on-screen arrows (a
+finger can slide from one to the next) and a **START** button that joins and
+starts. They sit under the game held upright, and on each side of it held
+sideways. Add `?mobile=1` to the address to force it on a computer, or
+`?mobile=0` to turn it off.
+
 Players never need to hold a key: a tap turns at the next corner, and the
 player keeps going until a wall. This also helps on keyboards that cannot
 register many keys at once.
