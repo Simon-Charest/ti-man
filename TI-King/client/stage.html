@@ -401,10 +401,14 @@
   $("guess").addEventListener("click", () => {
     if (!picture) return;
     const cols = grid[0].length, rows = grid.length;
-    const c = document.createElement("canvas");
+    // Read on the grid itself, a canvas on the page: some browsers (Firefox,
+    // with some graphics cards) give back nothing from a canvas made only
+    // for reading. render() at the end draws the grid again.
+    const c = $("editor");
     c.width = cols * SAMPLE;
     c.height = rows * SAMPLE;
     const g = c.getContext("2d");
+    g.globalAlpha = 1;
     g.drawImage(picture, 0, 0, c.width, c.height);
     let data;
     try {
@@ -412,7 +416,10 @@
     } catch (e) {
       data = null;
     }
-    if (!data || !canReadPixels()) {
+    // A picture that reads back as one flat colour was not read at all.
+    const flat = !data || data.every((v, i) => v === data[i % 4]);
+    if (flat || !canReadPixels()) {
+      render();
       note("This browser does not let the page read the picture, so walls cannot be guessed. Paint them over the picture instead.", "bad");
       return;
     }
@@ -450,6 +457,14 @@
       }
     }
     fillClosed();
+    // Almost no floor: the picture was not told apart; better nothing.
+    const floor = grid.flat().filter((ch) => ch !== "X").length;
+    if (floor < rows * cols * 0.1) {
+      grid = history.pop();
+      render();
+      note("Could not tell the walls from the floor in this picture. Paint them over it instead.", "bad");
+      return;
+    }
     note("Walls guessed: fix them by hand where needed.", "ok");
     render();
   });
