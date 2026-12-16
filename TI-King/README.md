@@ -197,11 +197,13 @@ magnified TI sprites) and sound uses TMS9919-style square-wave tones.
 ## Making a stage
 
 Open **/stage.html** on the running server (for example
-<http://localhost:9940/stage.html>) and paste a picture of a maze (Ctrl+V),
-drop it on the page or open the file. It lays a grid over the picture (28 by
-31 tiles to start with; drag a box to crop) and turns every tile with enough of
-the wall colour into a wall. Fix the tiles by hand (wall, floor, the ghosts'
-`G`, gates, player starts), check the stage with the game's own rules, then
+<http://localhost:9940/stage.html>). Paste a picture of a maze (Ctrl+V), drop
+it on the grid or open the file: it shows, faded, under a grid of tiles (28 by
+31 to start with). Set the columns and rows so that the grid lines up, then
+paint the walls over it (left button: the chosen tile, right button: floor) and
+put a `G` where the ghosts start. **GUESS WALLS** makes a first try from the
+picture, when the browser lets the page read it (Firefox's fingerprinting
+protection does not). The page checks the stage with the game's own rules;
 copy it into [shared/stages.json](shared/stages.json) and restart the server.
 
 ## The start tune
