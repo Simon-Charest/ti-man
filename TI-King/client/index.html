@@ -99,8 +99,27 @@
   #rooms a.here {
     color: #FCE15A;
   }
+  /* In mobile mode the panel leaves the game for the page: one line
+     between the game and the controls held upright, the top right corner
+     held sideways. */
   body.mobile #side {
-    display: none;
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 14px;
+    padding: 6px 12px;
+    font-size: 15px;
+  }
+  body.mobile #rooms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0;
+  }
+  body.mobile #side button {
+    padding: 6px 14px;
   }
   /* Mobile mode: arrows and a start button, under the game on a phone held
      upright, on both sides of it when held sideways. */
@@ -170,6 +189,22 @@
     box-shadow: 0 1px 0 #7A1015;
   }
   @media (orientation: landscape) {
+    body.mobile #side {
+      position: fixed;
+      top: 8px;
+      left: auto;
+      right: 8px;
+      flex-direction: column;
+      align-items: flex-end;
+      max-height: 40vh;
+      overflow-y: auto;
+      padding: 0;
+    }
+    body.mobile #rooms {
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0;
+    }
     body.mobile {
       flex-direction: row;
     }
@@ -194,7 +229,7 @@
     <span id="status" class="offline"></span>
   </div>
   <div id="side">
-    <h2>ROOMS</h2>
+    <h2>GAMES</h2>
     <ul id="rooms"></ul>
     <button id="new" type="button">NEW</button>
   </div>

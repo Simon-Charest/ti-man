@@ -71,8 +71,8 @@ plays out the round and is gone at the next one. A connection that drops
 comes back to its slot if it reconnects within 8 seconds. The lobby shows
 the last game's **TI-King**: the player with the most wins.
 
-Right of the game, under **ROOMS**, the page lists the open rooms with how
-many people play in each, as `#ABCD:2`; click one to go there. A private
+Right of the game, under **GAMES**, the page lists the open rooms with how
+many people play in each, as `ABCD:2`; click one to go there. A private
 room (made with NEW, or from a link) is listed only to its own players.
 
 ## Controls

@@ -465,10 +465,11 @@
       // under the game, or beside it when the body lays out in a row.
       const row = getComputedStyle(document.body).flexDirection === "row";
       let side = 0, below = 8;
-      for (const el of document.querySelectorAll("#touch, #arrows, #start")) {
-        if (getComputedStyle(el).display === "contents") continue;
-        if (el.id === "touch" ? row : !row) continue;
-        const box = el.getBoundingClientRect(), css = getComputedStyle(el);
+      for (const el of document.querySelectorAll("#touch, #arrows, #start, body > #side")) {
+        const css = getComputedStyle(el);
+        if (css.display === "contents" || css.display === "none" || css.position === "fixed") continue;
+        if (el.id === "touch" || el.id === "side" ? row : !row) continue;
+        const box = el.getBoundingClientRect();
         if (row) side += box.width + parseFloat(css.marginLeft) + parseFloat(css.marginRight);
         else below += box.height;
       }
@@ -486,24 +487,28 @@
       const tile = 8 * this.scale / dpr;
       bar.style.top = ((this.boardRows + 3.55) * tile) + "px";
       bar.style.fontSize = (0.42 * tile) + "px";
+      // Beside the board on a computer; mobile mode styles it in the page.
       const panel = document.getElementById("side");
-      panel.style.top = (2 * tile) + "px";
-      panel.style.fontSize = (0.6 * tile) + "px";
-      panel.style.paddingLeft = (0.5 * tile) + "px";
+      const mobile = document.body.classList.contains("mobile");
+      panel.style.top = mobile ? "" : (2 * tile) + "px";
+      panel.style.fontSize = mobile ? "" : (0.6 * tile) + "px";
+      panel.style.paddingLeft = mobile ? "" : (0.5 * tile) + "px";
     }
 
-    // The open rooms and how many play in each, as links: #ABCD:2.
+    // The open rooms and how many play in each, as links: ABCD:2.
     showRooms(list) {
       const ul = document.getElementById("rooms");
       ul.replaceChildren(...list.map((r) => {
         const li = document.createElement("li");
         const a = document.createElement("a");
         a.href = "#" + r.code;
-        a.textContent = "#" + r.code + ":" + r.players;
+        a.textContent = r.code + ":" + r.players;
         if (r.code === this.code) a.className = "here";
         li.append(a);
         return li;
       }));
+      // Held upright, more rooms can take another line under the game.
+      if (document.body.classList.contains("mobile")) this.resize();
     }
 
     // --- Network ---
@@ -690,6 +695,8 @@
       const on = forced ? forced === "1" : matchMedia("(pointer: coarse)").matches;
       document.body.classList.toggle("mobile", on);
       if (!on) return;
+      // The room list and NEW go in the page, before the controls.
+      document.body.insertBefore(document.getElementById("side"), document.getElementById("touch"));
       const dev = "touch:0";
       const arrows = document.getElementById("arrows");
       const start = document.getElementById("start");
