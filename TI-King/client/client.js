@@ -787,9 +787,11 @@
         let frame = p.face;
         const t = this.glide.progress(key, now);
         if (s.phase === "dying" || (s.phase === "playing" && t >= 0.5 && t < 1)) frame = 0;
+        // While someone is big, the small players turn blue like the ghosts.
         const powered = p.power > 0;
-        const flash = powered && p.power <= FLASH_STEPS && p.power % 2 === 0;
-        this.blit(PLAYER_BITS[frame], flash ? WHITE : colour, x, y, powered && !flash);
+        const flash = s.power > 0 && s.power <= FLASH_STEPS && s.power % 2 === 0;
+        const body = s.power > 0 ? (flash ? WHITE : powered ? colour : DARK_BLUE) : colour;
+        this.blit(PLAYER_BITS[frame], body, x, y, powered && !flash);
       }
     }
 

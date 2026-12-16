@@ -662,6 +662,9 @@
         } else if (cell === POWER) {
           this.map[p.r][p.c] = EMPTY;
           p.score += POWER_POINTS;
+          // Everyone already big starts over with the eater, so all powers
+          // run out together.
+          for (const o of this.players) if (o.alive && o.power > 0) o.power = POWER_STEPS;
           p.power = POWER_STEPS;
           p.chain = 0;
           for (const g of this.ghosts) {

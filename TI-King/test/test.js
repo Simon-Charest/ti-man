@@ -280,6 +280,17 @@ function connectTo(port) {
     assert.ok(big.alive && !g.frightened && big.score > 0, "the big player eats it");
   });
 
+  await test("a second power pellet refreshes everyone big, so all powers end together", () => {
+    const m = new G.Match([0, 1, 2]);
+    m.phase = "playing";
+    const [a, b, c] = m.players;
+    a.power = 20; // A ate a pellet a while ago.
+    m.map[b.r][b.c] = G.POWER;
+    b.moved = true;
+    m.eatCells();
+    assert.deepStrictEqual([a.power, b.power, c.power], [G.POWER_STEPS, G.POWER_STEPS, 0]);
+  });
+
   await test("a player standing still bounces away too", () => {
     const m = new G.Match([0, 1]);
     m.phase = "playing";

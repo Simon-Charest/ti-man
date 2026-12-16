@@ -27,8 +27,10 @@ It is a separate game from TI-Man, in the same repository.
   last dot of a batch is eaten, the next batch pops up somewhere else.
 - A **power pellet** makes its eater big for about 7 seconds. A big player is
   **20% faster**, eats ghosts and players without power; two big players
-  bounce. The ghosts turn blue and can be eaten by anyone while somebody is
-  powered.
+  bounce. While somebody is big, the ghosts and the small players turn blue:
+  big players eat them, and a small player and a blue ghost pass through each
+  other. Another pellet makes its eater big too and restarts the power of
+  everyone already big, so all powers end together.
 - The **last player standing wins the round**, and the game goes on, round
   after round, counting each player's wins. It ends when only one player is
   left in the room.
