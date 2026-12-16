@@ -440,7 +440,7 @@ function connectTo(port) {
       assert.strictEqual((await fetch(`http://127.0.0.1:${port}/shared/game.js`)).status, 200);
       const tune = await fetch(`http://127.0.0.1:${port}/shared/music.txt`);
       assert.strictEqual(tune.status, 200);
-      for (const page of ["/piano.html", "/shared/music.js"]) {
+      for (const page of ["/piano.html", "/stage.html", "/shared/music.js"]) {
         assert.strictEqual((await fetch(`http://127.0.0.1:${port}${page}`)).status, 200, page);
       }
 
@@ -543,9 +543,9 @@ function connectTo(port) {
       const queued = await b.wait((m) => m.t === "room" && m.queued.includes("pad:0"));
       assert.ok(!queued.slots.some((s) => s.mine), "no slot during the game");
 
-      // While that room plays, a newcomer gets a fresh open room.
+      // While that room plays, a newcomer still goes there: it has free places.
       const d = await hello("dddddddddddd");
-      assert.ok(d.room !== a.room && d.room !== p.room);
+      assert.strictEqual(d.room, a.room, "the oldest room with a free place, even during a game");
 
       // A leaves: after the grace period the computer wins the round, and B
       // takes A's slot for the next one.

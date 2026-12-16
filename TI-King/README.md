@@ -42,8 +42,9 @@ It is a separate game from TI-Man, in the same repository.
 ## Rooms and players
 
 Each game takes place in a **room** with a four-letter code. Opening
-<https://ti-king.slcti.ca/> joins the next available game: the open room with
-the most players waiting in its lobby, or a new open room if none is free.
+<https://ti-king.slcti.ca/> joins the oldest open room that still has a free
+place, even during a game (you then watch and play from the next round); a
+new open room is made only when none has one.
 A link with a code (for example `https://ti-king.slcti.ca/#BCDF`) goes to that
 room, and **NEW** (under the room list) makes a private room that strangers
 are never sent to; if a game nobody plays in already exists, NEW goes there
@@ -192,6 +193,16 @@ server one step after the player passed the opening is still taken, from the
 opening, so a little lag does not make players miss corners. Graphics
 use the TMS9918A palette with 8x8 patterns (16x16 when powered, like
 magnified TI sprites) and sound uses TMS9919-style square-wave tones.
+
+## Making a stage
+
+Open **/stage.html** on the running server (for example
+<http://localhost:9940/stage.html>) and paste a picture of a maze (Ctrl+V),
+drop it on the page or open the file. It lays a grid over the picture (28 by
+31 tiles to start with; drag a box to crop) and turns every tile with enough of
+the wall colour into a wall. Fix the tiles by hand (wall, floor, the ghosts'
+`G`, gates, player starts), check the stage with the game's own rules, then
+copy it into [shared/stages.json](shared/stages.json) and restart the server.
 
 ## The start tune
 

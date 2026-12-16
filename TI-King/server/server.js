@@ -4,7 +4,7 @@
 //
 // Serves the browser client and runs every game. Each browser opens one
 // WebSocket to /ws and joins a room: the one in its link, a new private one,
-// or (with neither) the open room with the most players waiting in its lobby.
+// or (with neither) the oldest open room that still has a free place.
 // A browser can bring up to four local players (key sets or controllers); a
 // room holds four player slots in all. A game goes on round after round; anyone
 // who asks to play during one watches it and gets a free slot at the start of
@@ -75,6 +75,7 @@ const FILES = {
   "/client.js": ["client/client.js", "text/javascript; charset=utf-8"],
   "/shared/game.js": ["shared/game.js", "text/javascript; charset=utf-8"],
   "/piano.html": ["client/piano.html", "text/html; charset=utf-8"],
+  "/stage.html": ["client/stage.html", "text/html; charset=utf-8"],
   "/shared/music.js": ["shared/music.js", "text/javascript; charset=utf-8"],
   "/shared/music.txt": ["shared/music.txt", "text/plain; charset=utf-8"],
 };
@@ -476,16 +477,17 @@ function send(conn, obj) {
   conn.send(JSON.stringify(obj));
 }
 
-// Matchmaking: an open room in its lobby with a free slot, the fullest first
-// (ties: the oldest), so arriving players gather instead of spreading out.
+// Matchmaking: the oldest open room that still has a free place, in its
+// lobby or during a game (the newcomer then watches and plays from the next
+// round). A place is a slot nobody holds or waits for; the computer's slot
+// counts as free, since it makes way. A new room only when none has one.
+// (rooms keeps the order the rooms were made in.)
 function findOpenRoom() {
-  let best = null;
   for (const room of rooms.values()) {
-    if (!room.open || room.playing || room.freeSlots === 0) continue;
-    if (room.clients.size >= MAX_CLIENTS_PER_ROOM) continue;
-    if (!best || room.freeSlots < best.freeSlots) best = room;
+    if (!room.open || room.clients.size >= MAX_CLIENTS_PER_ROOM) continue;
+    if (room.freeSlots - room.queue.length > 0) return room;
   }
-  return best;
+  return null;
 }
 
 // NEW: a game nobody plays in (every slot free, in its lobby, someone still
