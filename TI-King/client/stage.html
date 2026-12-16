@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stage maker</title>
+<title>Stage Maker</title>
 <style>
   html, body {
     margin: 0;
@@ -47,10 +47,10 @@
   button:hover {
     background: #7D76FC;
   }
-  button:disabled {
-    background: #333;
-    color: #777;
-    cursor: default;
+  /* Keeps the text level with the picture, under the BROWSE row. */
+  .spacer {
+    display: inline-block;
+    height: 2em;
   }
   input[type="file"] {
     display: none;
@@ -68,10 +68,23 @@
     align-items: center;
     justify-content: center;
   }
-  #picture {
-    display: block;
+  /* The picture is shown as an image; the canvas over it, see-through,
+     reads it and shows the walls found. */
+  .stack {
+    position: relative;
     max-width: 100%;
     max-height: 100%;
+  }
+  #shown {
+    display: none;
+    max-width: min(558px, 44vw);
+    max-height: calc(75vh - 2px);
+  }
+  #picture {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
   #status {
     min-height: 18px;
@@ -92,21 +105,19 @@
 </head>
 <body>
 <h1>STAGE MAKER</h1>
-<input id="file" type="file" accept="image/*">
+<input id="file" type="file" accept="image/*" autocomplete="off">
 
 <div class="main">
   <div class="side">
     <div class="row">
       <button id="browse" type="button">BROWSE...</button>
     </div>
-    <div class="box"><canvas id="picture" width="640" height="480"></canvas></div>
+    <div class="box"><div class="stack"><img id="shown" alt="The maze"><canvas id="picture" width="1" height="1"></canvas></div></div>
     <div id="status"></div>
   </div>
   <div class="side">
-    <div class="row">
-      <button id="walls" type="button" disabled>GET WALLS</button>
-    </div>
-    <textarea id="out" class="box" spellcheck="false" aria-label="The stage, ready for shared/stages.json"></textarea>
+    <div class="row"><span class="spacer"></span></div>
+    <textarea id="out" class="box" spellcheck="false" autocomplete="off" aria-label="The stage, ready for shared/stages.json"></textarea>
   </div>
 </div>
 
@@ -130,6 +141,10 @@
   const MIN_SIDE = 420;          // ...and at least this big.
   const MIN_TILES = 10, MAX_TILES = 60;
 
+  // A fresh page, even on refresh (browsers bring back what was there).
+  $("out").value = "";
+  $("file").value = "";
+
   let picture = null;
   let found = null;              // { grid, cols, rows } after GET WALLS
 
@@ -143,13 +158,18 @@
   function load(blob) {
     if (!blob || !blob.type.startsWith("image/")) return;
     const img = new Image();
-    img.onload = () => {
+    // Shown and read only once fully decoded: Firefox draws a big picture
+    // that is only loaded as nothing.
+    img.onload = async () => {
+      try { await img.decode(); } catch (e) { /* drawn as it is */ }
       picture = img;
+      $("shown").src = img.src;
+      $("shown").style.display = "block";
       found = null;
-      $("walls").disabled = false;
       $("out").value = "";
       status("");
       draw();
+      getWalls();
     };
     img.src = URL.createObjectURL(blob);
   }
@@ -161,14 +181,21 @@
     return [Math.round(w * k), Math.round(h * k)];
   }
 
-  // The picture, and once found the walls over it, see-through.
+  // The picture on the canvas, to read it.
+  function prepare() {
+    const c = $("picture");
+    [c.width, c.height] = pictureSize();
+    c.getContext("2d").drawImage(picture, 0, 0, c.width, c.height);
+  }
+
+  // The canvas over the picture: the walls found, see-through, or nothing.
   function draw() {
     const c = $("picture");
     const [w, h] = pictureSize();
     c.width = w;
     c.height = h;
     const g = c.getContext("2d");
-    g.drawImage(picture, 0, 0, w, h);
+    g.clearRect(0, 0, w, h);
     if (!found) return;
     const { tw, th, ox, oy } = found;
     for (let r = 0; r < found.rows; r++) {
@@ -218,7 +245,7 @@
   // at position i. Maze walls begin and end on tile boundaries, so the right
   // tile size lines its comb of boundaries up with the most edges. Every
   // other boundary of the right comb lines up as well, so the finest comb
-  // that does about as well as the best wins.
+  // that stands out wins.
   function grid1d(edges, length) {
     const e = edges.map((v, i) => v + 0.5 * ((edges[i - 1] || 0) + (edges[i + 1] || 0)));
     const results = [];
@@ -232,25 +259,37 @@
       }
       results.push({ n, score: best, offset: at > t / 2 ? at - t : at });
     }
+    // The real sizes stand out from the rest: well above the usual score,
+    // and not far below the best. Of those, the finest.
     const top = Math.max(...results.map((r) => r.score));
-    const fine = results.filter((r) => r.score >= top * 0.8);
+    const usual = results.map((r) => r.score).sort((x, y) => x - y)[results.length >> 1];
+    const fine = results.filter((r) => r.score >= Math.max(top * 0.6, usual * 2));
     return fine[fine.length - 1];
   }
 
-  $("walls").addEventListener("click", () => {
+  // The stage from the picture, as soon as it is loaded.
+  async function getWalls() {
     if (!picture) return;
     found = null;
-    draw();
-    const c = $("picture"), w = c.width, h = c.height;
-    let data = null;
-    try { data = c.getContext("2d").getImageData(0, 0, w, h).data; } catch (e) { /* refused */ }
-    const flat = !data || data.every((v, i) => v === data[i % 4]);
+    const c = $("picture");
+    const read = () => {
+      prepare();
+      try { return c.getContext("2d").getImageData(0, 0, c.width, c.height).data; } catch (e) { return null; }
+    };
+    const isFlat = (d) => !d || d.every((v, i) => v === d[i % 4]);
+    let data = read();
+    // Flat: the picture may not be drawn yet; once more, a moment later.
+    if (isFlat(data)) {
+      await new Promise((r) => setTimeout(r, 300));
+      data = read();
+    }
+    const w = c.width, h = c.height;
+    const flat = isFlat(data);
     if (flat || !canReadPixels()) {
       draw();
       status("This browser does not let the page read the picture (in Firefox: the fingerprinting protection).", "bad");
       return;
     }
-    draw(); // canReadPixels drew on a corner.
 
     // Colours, in coarse buckets: the floor is the darkest colour that covers
     // a good part of the picture (the corridors); the walls are the main
@@ -279,7 +318,9 @@
     const floorRef = (big.length ? big : all).reduce((x, y) =>
       (Math.max(...y.colour) < Math.max(...x.colour) ? y : x)).colour;
     const notFloor = (p) => distance(p, floorRef) > 60;
-    const wallRefs = buckets(notFloor).filter((e) => e.share >= 0.03).map((e) => e.colour);
+    // A wall colour covers at least 1.5% of what is not floor: thin edges and
+    // shading count, the few dots and pellets do not.
+    const wallRefs = buckets(notFloor).filter((e) => e.share >= 0.015).map((e) => e.colour);
     if (!wallRefs.length) {
       status("No walls found in this picture.", "bad");
       return;
@@ -293,20 +334,34 @@
       else kind[i] = Math.max(...p) > 120 ? 2 : 1;
     }
 
-    // The grid, from the edges between wall and the rest, across and down.
+    // The maze itself: the box round every wall pixel (a margin round the
+    // maze is left out).
     const isWall = (i) => kind[i] === 1;
-    const across = new Array(w).fill(0), down = new Array(h).fill(0);
+    let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
     for (let y = 0; y < h; y++) {
-      for (let x = 1; x < w; x++) if (isWall(y * w + x) !== isWall(y * w + x - 1)) across[x]++;
+      for (let x = 0; x < w; x++) {
+        if (!isWall(y * w + x)) continue;
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y;
+        if (y > by1) by1 = y;
+      }
     }
-    for (let y = 1; y < h; y++) {
-      for (let x = 0; x < w; x++) if (isWall(y * w + x) !== isWall((y - 1) * w + x)) down[y]++;
+    const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+
+    // The grid, from the edges between wall and the rest, across and down.
+    const across = new Array(bw).fill(0), down = new Array(bh).fill(0);
+    for (let y = by0; y <= by1; y++) {
+      for (let x = bx0 + 1; x <= bx1; x++) if (isWall(y * w + x) !== isWall(y * w + x - 1)) across[x - bx0]++;
     }
-    const gx = grid1d(across, w), gy = grid1d(down, h);
-    const tw = w / gx.n, th = h / gy.n;
+    for (let y = by0 + 1; y <= by1; y++) {
+      for (let x = bx0; x <= bx1; x++) if (isWall(y * w + x) !== isWall((y - 1) * w + x)) down[y - by0]++;
+    }
+    const gx = grid1d(across, bw), gy = grid1d(down, bh);
+    const tw = bw / gx.n, th = bh / gy.n;
     // Whole tiles only, from the first boundary found.
-    const cols = Math.round((w - gx.offset) / tw - 0.3), rows = Math.round((h - gy.offset) / th - 0.3);
-    const ox = gx.offset, oy = gy.offset;
+    const cols = Math.round((bw - gx.offset) / tw - 0.3), rows = Math.round((bh - gy.offset) / th - 0.3);
+    const ox = bx0 + gx.offset, oy = by0 + gy.offset;
 
     // Tile by tile, its middle only: mostly wall is wall; a good part of
     // spot is a power pellet, a little a dot; the rest is floor.
@@ -337,7 +392,7 @@
     found = { grid, cols, rows, ox, oy, tw, th };
     draw();
     output();
-  });
+  }
 
   // Floor that the biggest open area cannot reach becomes wall (the inside
   // of walls drawn as outlines), except the area nearest the middle, which
@@ -402,6 +457,17 @@
         grid[gr][gc] = "G";
       }
     }
+    // Players start next to the corners (1 bottom left, 2 bottom right,
+    // 3 top right, 4 top left, as in the game); where that is a wall, on the
+    // nearest free tile of the maze instead.
+    const corners = [[rows - 2, 1], [rows - 2, cols - 2], [1, cols - 2], [1, 1]];
+    corners.forEach(([r, c], i) => {
+      if (area[r][c] === main && grid[r][c] !== "X") return;
+      const free = areas[main].filter(([fr, fc]) => " .".includes(grid[fr][fc]));
+      if (!free.length) return;
+      const [sr, sc] = free.reduce((x, y) => (Math.hypot(y[0] - r, y[1] - c) < Math.hypot(x[0] - r, x[1] - c) ? y : x));
+      grid[sr][sc] = String(i + 1);
+    });
   }
 
   // --- The stage as text ---
