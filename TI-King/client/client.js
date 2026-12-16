@@ -114,6 +114,7 @@
   const ROUND_WON = [4, 214, 12, 170, 12, 143, 12, 107, 30, 143, 12, 107, 50];
   const KING = [5, 214, 14, 170, 14, 143, 14, 107, 28, 0, 4, 107, 14, 85, 14, 72, 14, 54, 70];
   const GAME_OVER_TUNE = [4, 427, 38, 570, 38, 854, 88];
+  const COIN = [2, 113, 10, 85, 36]; // B5 then a long E6, like a coin going in.
 
   // Tunes, and shared/music.txt, are read by shared/music.js.
   const { TICK_MS, CLOCK, parseScore, toVoices, notesVoice } = window.TIKingMusic;
@@ -274,6 +275,7 @@
         case "round": this.play(ROUND_WON); break;
         case "king": this.play(KING); break;
         case "gameover": this.play(GAME_OVER_TUNE); break;
+        case "coin": this.play(COIN); break;
       }
     }
 
@@ -533,7 +535,19 @@
         }
         this.showStatus();
       } else if (msg.t === "room") {
-        const wasPlaying = this.room && this.room.playing;
+        const old = this.room;
+        const wasPlaying = old && old.playing;
+        // A coin drops when a player joins: a slot newly taken by a person
+        // (not the computer), or one of this browser's players queued. A
+        // person's slot freed plays the death tune.
+        if (old && old.code === msg.code) {
+          const person = (s) => s.taken && !s.cpu;
+          const joined = msg.slots.some((s, i) => person(s) && !person(old.slots[i])) ||
+            (msg.queued || []).some((dev) => !(old.queued || []).includes(dev));
+          const left = msg.slots.some((s, i) => !s.taken && person(old.slots[i]));
+          if (joined) this.sound.event("coin");
+          else if (left) this.sound.event("death");
+        }
         this.room = msg;
         if (!msg.playing) {
           this.state = null;
