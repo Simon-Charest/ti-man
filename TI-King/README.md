@@ -32,12 +32,12 @@ It is a separate game from TI-Man, in the same repository.
   other. Another pellet makes its eater big too and restarts the power of
   everyone already big, so all powers end together.
 - The **last player standing wins the round**, and the game goes on, round
-  after round, counting each player's wins. It ends when only one player is
-  left in the room.
+  after round, counting each player's wins. It ends when nobody is left.
 - **One player**: you play against a **CPU** player in the first free slot.
   It eats the nearest dots, keeps away from ghosts and stronger players, runs
-  for a power pellet when chased and hunts while powered. Anyone who joins
-  plays from the next round on, with the CPU still in.
+  for a power pellet when chased and hunts while powered. As soon as someone
+  joins, the CPU makes way at the next round; if the others leave, it comes
+  back.
 
 | Points | |
 | --- | --- |
@@ -53,8 +53,9 @@ Each game takes place in a **room** with a four-letter code. Opening
 <https://ti-king.slcti.ca/> joins the next available game: the open room with
 the most players waiting in its lobby, or a new open room if none is free.
 A link with a code (for example `https://ti-king.slcti.ca/#BCDF`) goes to that
-room, and **New room** makes a private room that strangers are never sent to;
-share its link so others can join it. A room has 4 player slots, filled from any mix of:
+room, and **NEW** (under the room list) makes a private room that strangers
+are never sent to. Entering a room copies its link, ready to share so others
+can join it. A room has 4 player slots, filled from any mix of:
 
 - the 4 key sets on one keyboard,
 - up to 4 USB controllers,
@@ -64,11 +65,15 @@ Every browser talks to the server, even when all four players share one
 computer. WASD, TFGH, IJKL and the arrows always play P1 to P4 when that slot
 is free; controllers and remote players take the first free slot. Anyone who
 arrives during a game watches it; pressing a key or controller button there
-queues that player, who joins **at the next round** with no wins (or when the
-game ends, for a one-player game). A player who leaves during a game is out
-for the rest of it; a connection that drops comes back to its slot if it
-reconnects within 8 seconds. The lobby shows the last game's **TI-King**: the
-player with the most wins.
+queues that player, who joins **at the next round** with no wins. Leaving
+works the same way: a player who leaves during a game (B on a controller)
+plays out the round and is gone at the next one. A connection that drops
+comes back to its slot if it reconnects within 8 seconds. The lobby shows
+the last game's **TI-King**: the player with the most wins.
+
+Right of the game, under **ROOMS**, the page lists the open rooms with how
+many people play in each, as `#ABCD:2`; click one to go there. A private
+room (made with NEW, or from a link) is listed only to its own players.
 
 ## Controls
 

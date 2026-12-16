@@ -379,6 +379,41 @@ function connectTo(port) {
     assert.strictEqual(music.nameOf(music.midiOf("C#4")), "C#4");
   });
 
+  await test("server: joins and leaves during a game wait for the next round; the computer makes way", () => {
+    process.env.TI_KING_DATA = TEST_DATA;
+    const { Room } = require("../server/server");
+    const room = new Room("TEST", false);
+    const browser = (id) => room.attach(id, { send() {} });
+    const a = browser("aaaaaaaaaaaa"), b = browser("bbbbbbbbbbbb");
+    const inGame = () => room.match.players.map((p) => [p.slot, p.cpu]);
+    try {
+      // A alone plays the computer, in the first free slot.
+      room.join(a, "key:0");
+      room.start(a);
+      clearInterval(room.loop); // No game loop: rounds change by hand below.
+      assert.deepStrictEqual(inGame(), [[0, false], [1, true]]);
+
+      // B joins with TFGH mid-round: queued; at the next round it takes P2
+      // from the computer.
+      room.join(b, "key:1");
+      assert.deepStrictEqual(inGame(), [[0, false], [1, true]], "nothing changes mid-round");
+      room.betweenRounds();
+      assert.deepStrictEqual(inGame(), [[0, false], [1, false]]);
+      assert.strictEqual(room.cpuSlot, -1);
+      assert.strictEqual(room.slots[1].client, b.id);
+
+      // B leaves mid-round: still in until the round ends, then A is alone
+      // and the computer comes back.
+      room.leave(b, -1);
+      assert.strictEqual(room.slots[1].client, b.id, "B plays out the round");
+      room.betweenRounds();
+      assert.strictEqual(room.slots[1], null);
+      assert.deepStrictEqual(inGame(), [[0, false], [1, true]]);
+    } finally {
+      room.stop();
+    }
+  });
+
   await test("server: two browsers join, play, steer and watch", async () => {
     if (typeof WebSocket === "undefined") {
       console.log("     (skipped: needs Node 22 or later)");
@@ -544,8 +579,11 @@ function connectTo(port) {
       ws.json({ t: "hello", id: "hhhhhhhhhhhh", new: true });
       const room = await ws.wait((m) => m.t === "room");
       assert.strictEqual(room.highScore, 54321);
+      // The room list shows this private room, to its own browser only.
+      await ws.wait((m) => m.t === "rooms" && m.list.some((r) => r.code === room.code && r.players === 0));
       ws.json({ t: "join", dev: "touch:0" }); // The mobile mode's arrows.
       await ws.wait((m) => m.t === "room" && m.slots[0].mine && m.slots[0].dev === "touch:0");
+      await ws.wait((m) => m.t === "rooms" && m.list.some((r) => r.code === room.code && r.players === 1));
       ws.json({ t: "start" });
       const state = await ws.wait((m) => m.t === "state");
       assert.strictEqual(state.highScore, 54321);

@@ -243,6 +243,13 @@
       return true;
     }
 
+    // Takes a player out of the game between rounds: one who left, or the
+    // computer making room for a newcomer. Its slot is free again.
+    removePlayer(slot) {
+      const i = this.players.findIndex((p) => p.slot === slot);
+      if (i >= 0) this.players.splice(i, 1);
+    }
+
     // The players still in the game.
     get present() {
       return this.players.filter((p) => !p.gone);

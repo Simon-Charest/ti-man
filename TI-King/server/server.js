@@ -153,6 +153,24 @@ function serveStatic(req, res) {
 
 const rooms = new Map();
 
+// Every browser sees the list of open rooms (and its own, open or not) with
+// how many people play in each, a moment after any room changes.
+let roomListTimer = null;
+function roomList(here) {
+  const list = [...rooms.values()]
+    .filter((room) => room.clients.size > 0 && (room.open || room === here))
+    .map((room) => ({ code: room.code, players: room.slots.filter((s) => s !== null).length }));
+  if (!list.some((r) => r.code === here.code)) list.push({ code: here.code, players: 0 });
+  return JSON.stringify({ t: "rooms", list: list.sort((a, b) => a.code.localeCompare(b.code)) });
+}
+function scheduleRoomList() {
+  if (roomListTimer) return;
+  roomListTimer = setTimeout(() => {
+    roomListTimer = null;
+    for (const room of rooms.values()) room.broadcast(roomList(room));
+  }, 250);
+}
+
 function newCode() {
   for (;;) {
     let code = "";
@@ -175,6 +193,7 @@ class Room {
     this.cpuSlot = -1; // The computer's slot in a one-player game.
     this.tally = [];   // Wins and scores kept when a game is stopped with Esc.
     this.queue = []; // { client: id, dev }, asked during a game, in order
+    this.leaving = new Set(); // Slots whose players leave at the next round.
     this.match = null;
     this.loop = null;
     this.lastState = null;
@@ -200,6 +219,7 @@ class Room {
     }
     send(conn, { t: "welcome", room: this.code, id, board: BOARD });
     this.sendRoom();
+    conn.send(roomList(this));
     if (this.playing && this.lastState) conn.send(this.lastState);
     return client;
   }
@@ -222,6 +242,7 @@ class Room {
     if (this.clients.size === 0) {
       this.stop();
       rooms.delete(this.code);
+      scheduleRoomList();
       return;
     }
     this.sendRoom();
@@ -296,20 +317,44 @@ class Room {
     }
   }
 
-  // Between rounds, the queue takes the free slots and joins the game.
-  seatQueueInGame() {
+  // Between rounds, joins and leaves asked during the round take place:
+  // players who left go, the queue takes the free slots (the computer
+  // makes way as soon as somebody comes), and a player left alone gets the
+  // computer back.
+  betweenRounds() {
     const match = this.match;
-    if (!match || match.solo || this.queue.length === 0) return;
+    if (!match || match.solo) return;
+    for (const slot of this.leaving) {
+      match.removePlayer(slot);
+      this.slots[slot] = null;
+    }
+    this.leaving.clear();
+    for (const p of [...match.players]) if (p.gone) match.removePlayer(p.slot);
+
+    this.queue = this.queue.filter((q) => this.clients.has(q.client));
+    if (this.queue.length && this.cpuSlot >= 0) {
+      match.removePlayer(this.cpuSlot);
+      this.cpuSlot = -1;
+    }
     const waiting = this.queue;
     this.queue = [];
     for (const q of waiting) {
-      if (!this.clients.has(q.client)) continue;
       const slot = this.freeSlot(q.dev);
       if (slot < 0 || !match.addPlayer(slot)) {
         this.queue.push(q);
         continue;
       }
       this.slots[slot] = { client: q.client, dev: q.dev };
+    }
+
+    const people = this.slots.filter((s) => s !== null).length;
+    if (people === 1 && this.cpuSlot < 0) {
+      this.cpuSlot = this.slots.indexOf(null);
+      match.addPlayer(this.cpuSlot);
+      match.player(this.cpuSlot).cpu = true;
+    } else if (people === 0 && this.cpuSlot >= 0) {
+      match.removePlayer(this.cpuSlot); // Nobody left: the game ends.
+      this.cpuSlot = -1;
     }
     this.sendRoom();
   }
@@ -318,13 +363,15 @@ class Room {
     return this.slots.filter((s) => s === null).length;
   }
 
-  // slot -1 frees every slot the browser holds. During a game it only
-  // takes the browser out of the queue.
+  // slot -1 frees every slot the browser holds. During a game it takes the
+  // browser out of the queue, and its players leave at the next round.
   leave(client, slot) {
     if (this.playing) {
-      const before = this.queue.length;
       this.queue = this.queue.filter((q) => q.client !== client.id);
-      if (this.queue.length !== before) this.sendRoom();
+      this.slots.forEach((s, i) => {
+        if (s && s.client === client.id && (slot < 0 || slot === i)) this.leaving.add(i);
+      });
+      this.sendRoom();
       return;
     }
     let changed = false;
@@ -360,7 +407,7 @@ class Room {
       }
     }
     this.tally = [];
-    this.match.beforeRound = () => this.seatQueueInGame();
+    this.match.beforeRound = () => this.betweenRounds();
     this.lastState = null;
     this.sendRoom();
     this.loop = setInterval(() => this.step(), STEP_MS);
@@ -404,6 +451,9 @@ class Room {
     this.loop = null;
     this.match = null;
     this.cpuSlot = -1;
+    // Leaves asked during the game take place now.
+    for (const slot of this.leaving) this.slots[slot] = null;
+    this.leaving.clear();
     this.nextStage = randomStage();
   }
 
@@ -417,6 +467,7 @@ class Room {
 
   // The room as each browser sees it: which slots are its own and on which device.
   sendRoom() {
+    scheduleRoomList();
     let watchers = 0;
     for (const client of this.clients.values()) {
       if (!this.slots.some((s) => s && s.client === client.id)) watchers++;
@@ -553,8 +604,11 @@ server.on("error", (err) => {
   process.exit(1);
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`TI-King server on http://${HOST}:${PORT}/ with ${STAGES.length} stages`);
-});
+// Tests load this file to drive a Room directly, without listening.
+if (require.main === module) {
+  server.listen(PORT, HOST, () => {
+    console.log(`TI-King server on http://${HOST}:${PORT}/ with ${STAGES.length} stages`);
+  });
+}
 
-module.exports = { server, rooms };
+module.exports = { server, rooms, Room };

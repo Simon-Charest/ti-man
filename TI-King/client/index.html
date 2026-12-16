@@ -26,19 +26,16 @@
   #game {
     position: relative;
   }
-  /* Over the canvas, between the two bottom players; client.js sets top. */
+  /* Over the canvas, between the two bottom players; client.js sets top
+     and sizes the text with the game. */
   #bar {
     position: absolute;
     left: 0;
     right: 0;
-    /* The buttons in the middle; the status text to their left. */
-    display: grid;
-    grid-template-columns: 1fr auto auto 1fr;
-    gap: 0.85em; /* client.js sizes the text with the game. */
-    align-items: center;
+    text-align: center;
     transform: translateY(-50%);
   }
-  #bar button {
+  #side button {
     font: inherit;
     color: #fff;
     background: #5455ED;
@@ -46,11 +43,8 @@
     padding: 0.3em 0.7em;
     cursor: pointer;
   }
-  #bar button:hover {
+  #side button:hover {
     background: #7D76FC;
-  }
-  #status {
-    justify-self: end;
   }
   /* Nothing is drawn until the room and its stage are known, so the
      screen does not jump between sizes and mazes while loading. */
@@ -76,6 +70,37 @@
   }
   #status.offline {
     color: #FC5554;
+  }
+  /* Right of the board: the open rooms, and a button for a new one.
+     client.js sets top and the size. */
+  #side {
+    position: absolute;
+    left: 100%;
+    white-space: nowrap;
+    line-height: 1.6;
+  }
+  #side h2 {
+    margin: 0;
+    font: inherit;
+    color: #fff;
+  }
+  #rooms {
+    margin: 0 0 0.5em;
+    padding: 0;
+    list-style: none;
+  }
+  #rooms a {
+    color: #CCCCCC;
+    text-decoration: none;
+  }
+  #rooms a:hover {
+    color: #fff;
+  }
+  #rooms a.here {
+    color: #FCE15A;
+  }
+  body.mobile #side {
+    display: none;
   }
   /* Mobile mode: arrows and a start button, under the game on a phone held
      upright, on both sides of it when held sideways. */
@@ -167,8 +192,11 @@
   <canvas id="screen" aria-label="TI-King game"></canvas>
   <div id="bar">
     <span id="status" class="offline"></span>
-    <button id="copy" type="button">COPY LINK</button>
-    <button id="new" type="button">NEW ROOM</button>
+  </div>
+  <div id="side">
+    <h2>ROOMS</h2>
+    <ul id="rooms"></ul>
+    <button id="new" type="button">NEW</button>
   </div>
 </div>
 <div id="touch">

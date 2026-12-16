@@ -58,6 +58,7 @@
   // stage is centred on the board.
   const MAZE_TEXT = MAZE.join("");
   const MAX_BOARD = 64;
+  const ROOMS_TILES = 3.6; // Width of the room list, in tiles.
 
   // ---------------------------------------------------------------------------
   // Input: four key sets and up to four controllers
@@ -403,7 +404,6 @@
       this.pads = new Map();
 
       this.statusEl = document.getElementById("status");
-      document.getElementById("copy").addEventListener("click", () => this.copyLink());
       document.getElementById("new").addEventListener("click", () => this.newRoom());
       window.addEventListener("hashchange", () => {
         if (hashRoom() && hashRoom() !== this.code) location.reload();
@@ -472,7 +472,10 @@
         if (row) side += box.width + parseFloat(css.marginLeft) + parseFloat(css.marginRight);
         else below += box.height;
       }
-      const fit = Math.min((window.innerWidth - side) / this.screenW, (window.innerHeight - below) / this.screenH);
+      // The room list takes ROOMS_TILES right of the board; as much is kept
+      // free on the left so that the game stays in the middle.
+      const list = document.body.classList.contains("mobile") ? 0 : 2 * ROOMS_TILES * 8;
+      const fit = Math.min((window.innerWidth - side) / (this.screenW + list), (window.innerHeight - below) / this.screenH);
       this.scale = Math.max(1, Math.floor(fit * dpr));
       this.canvas.width = this.screenW * this.scale;
       this.canvas.height = this.screenH * this.scale;
@@ -483,6 +486,24 @@
       const tile = 8 * this.scale / dpr;
       bar.style.top = ((this.boardRows + 3.55) * tile) + "px";
       bar.style.fontSize = (0.42 * tile) + "px";
+      const panel = document.getElementById("side");
+      panel.style.top = (2 * tile) + "px";
+      panel.style.fontSize = (0.6 * tile) + "px";
+      panel.style.paddingLeft = (0.5 * tile) + "px";
+    }
+
+    // The open rooms and how many play in each, as links: #ABCD:2.
+    showRooms(list) {
+      const ul = document.getElementById("rooms");
+      ul.replaceChildren(...list.map((r) => {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = "#" + r.code;
+        a.textContent = "#" + r.code + ":" + r.players;
+        if (r.code === this.code) a.className = "here";
+        li.append(a);
+        return li;
+      }));
     }
 
     // --- Network ---
@@ -520,6 +541,7 @@
       if (msg.t === "welcome") {
         this.connected = true;
         this.code = msg.room;
+        this.copyLink();
         if (msg.id !== this.id) {
           this.id = msg.id;
           try { sessionStorage.setItem("ti-king-id", msg.id); } catch (e) { /* no storage */ }
@@ -556,6 +578,8 @@
         this.showStatus();
       } else if (msg.t === "state") {
         this.onState(msg);
+      } else if (msg.t === "rooms") {
+        this.showRooms(msg.list);
       }
     }
 
@@ -580,9 +604,21 @@
       document.body.classList.toggle("offline", !this.connected);
     }
 
+    // Entering a room copies its link, ready to send to friends. Browsers
+    // may refuse until the page is used, so it tries again at the first
+    // key press or click.
     copyLink() {
       const link = location.origin + location.pathname + "#" + this.code;
-      if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {});
+      if (this.copied === link || !navigator.clipboard) return;
+      navigator.clipboard.writeText(link).then(() => { this.copied = link; }, () => {
+        const retry = () => {
+          removeEventListener("keydown", retry, true);
+          removeEventListener("pointerdown", retry, true);
+          this.copyLink();
+        };
+        addEventListener("keydown", retry, true);
+        addEventListener("pointerdown", retry, true);
+      });
     }
 
     newRoom() {
