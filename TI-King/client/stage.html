@@ -181,7 +181,7 @@
   const $ = (id) => document.getElementById(id);
   const WALL_COLOUR = "#7D76FC";
   const TOOLS = [
-    ["X", "WALL"], [" ", "FLOOR"], ["G", "GHOSTS (G)"], ["-", "GATE"],
+    ["X", "WALL"], [" ", "FLOOR"], ["o", "POWER"], ["G", "GHOSTS (G)"], ["-", "GATE"],
     ["1", "P1"], ["2", "P2"], ["3", "P3"], ["4", "P4"],
   ];
   const MARKS = { G: "#FF9BD5", 1: "#FCFC80", 2: "#FC5554", 3: "#42EBF5", 4: "#C95BBA", ".": "#FFFFFF", o: "#FFFFFF", f: "#FC5554" };
@@ -243,6 +243,11 @@
         } else if (ch === "-") {
           g.fillStyle = "#FFFFFF";
           g.fillRect(x, y + t / 2 - 2, t, 4);
+        } else if (ch === "o" || ch === ".") {
+          g.fillStyle = "#FFFFFF";
+          g.beginPath();
+          g.arc(x + t / 2, y + t / 2, ch === "o" ? t * 0.32 : t * 0.12, 0, Math.PI * 2);
+          g.fill();
         } else if (ch !== " ") {
           g.fillStyle = MARKS[ch] || "#FFFFFF";
           g.font = "bold " + Math.round(t * 0.8) + "px Consolas, monospace";
@@ -325,7 +330,7 @@
     for (const row of grid) {
       for (let c = 0; c < Math.floor(cols / 2); c++) {
         const from = row[c], to = cols - 1 - c;
-        if ("X ".includes(from) && "X .o".includes(row[to])) row[to] = from;
+        if ("X o".includes(from) && "X .o".includes(row[to])) row[to] = from;
       }
     }
     render();
@@ -449,11 +454,47 @@
       }
     }
     const wallIsBright = bright * 2 >= border;
+    const isWall = (t) => (light[t] > cut) === wallIsBright;
+
+    // That split finds the walls' colour and the floor's. Then, tile by
+    // tile: mostly the walls' colour is wall; a good part of another bright
+    // colour (a power pellet, often yellow or white, and too big for a dot)
+    // is a pellet on the floor; anything else is floor (dots included).
+    const pixelsOf = (r, col, each) => {
+      for (let y = 2; y < SAMPLE - 2; y++) {
+        for (let x = 2; x < SAMPLE - 2; x++) {
+          const i = ((r * SAMPLE + y) * c.width + col * SAMPLE + x) * 4;
+          each([data[i], data[i + 1], data[i + 2]]);
+        }
+      }
+    };
+    const median = (want) => {
+      const chans = [[], [], []];
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          if (isWall(r * cols + col) === want) pixelsOf(r, col, (p) => p.forEach((v, k) => chans[k].push(v)));
+        }
+      }
+      return chans.map((list) => (list.sort((a, b) => a - b), list[list.length >> 1] || 0));
+    };
+    const wallRef = median(true), floorRef = median(false);
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const near = Math.max(40, distance(wallRef, floorRef) / 2);
     remember();
+    let pellets = 0;
     for (let r = 0; r < rows; r++) {
       for (let col = 0; col < cols; col++) {
         if ("G-1234".includes(grid[r][col])) continue;
-        grid[r][col] = (light[r * cols + col] > cut) === wallIsBright ? "X" : " ";
+        let all = 0, wallHits = 0, other = 0;
+        pixelsOf(r, col, (p) => {
+          all++;
+          if (distance(p, wallRef) < near) wallHits++;
+          else if (Math.max(...p) > 140 && distance(p, floorRef) > near) other++;
+        });
+        let ch = " ";
+        if (wallHits / all >= 0.5) ch = "X";
+        else if (other / all >= 0.2) { ch = "o"; pellets++; }
+        grid[r][col] = ch;
       }
     }
     fillClosed();
@@ -465,7 +506,7 @@
       note("Could not tell the walls from the floor in this picture. Paint them over it instead.", "bad");
       return;
     }
-    note("Walls guessed: fix them by hand where needed.", "ok");
+    note("Walls" + (pellets ? " and " + pellets + " power pellets" : "") + " guessed: fix them by hand where needed.", "ok");
     render();
   });
 
@@ -508,10 +549,11 @@
   function fillClosed() {
     const rows = grid.length, cols = grid[0].length;
     const seen = grid.map((row) => row.map(() => -1));
+    const open = (r, c) => grid[r][c] !== "X" && grid[r][c] !== "-";
     const areas = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (grid[r][c] !== " " || seen[r][c] >= 0) continue;
+        if (!open(r, c) || seen[r][c] >= 0) continue;
         const id = areas.length;
         let n = 0;
         const queue = [[r, c]];
@@ -521,7 +563,7 @@
           n++;
           for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const nr = (qr + dr + rows) % rows, nc = (qc + dc + cols) % cols;
-            if (grid[nr][nc] !== " " || seen[nr][nc] >= 0) continue;
+            if (!open(nr, nc) || seen[nr][nc] >= 0) continue;
             seen[nr][nc] = id;
             queue.push([nr, nc]);
           }
@@ -532,7 +574,7 @@
     if (!areas.length) return;
     const keep = areas.indexOf(Math.max(...areas));
     for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) if (seen[r][c] >= 0 && seen[r][c] !== keep) grid[r][c] = "X";
+      for (let c = 0; c < cols; c++) if (seen[r][c] >= 0 && seen[r][c] !== keep && " o.".includes(grid[r][c])) grid[r][c] = "X";
     }
   }
 
