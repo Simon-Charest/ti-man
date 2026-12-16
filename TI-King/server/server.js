@@ -61,50 +61,8 @@ function loadStages() {
 
 const STAGES = loadStages();
 
-// --- High score: one for the whole server, kept in data/high_score.txt ---
-// (TI_KING_DATA moves the folder: the installed service keeps it in
-// /var/lib/ti-king, so that deploys do not wipe it.)
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(0));
 
-const DATA_DIR = process.env.TI_KING_DATA || path.join(ROOT, "data");
-const HIGH_SCORE_FILE = path.join(DATA_DIR, "high_score.txt");
-let highScore = loadHighScore();
-let highScoreTimer = null;
-
-function loadHighScore() {
-  try {
-    const n = parseInt(fs.readFileSync(HIGH_SCORE_FILE, "utf8").trim(), 10);
-    return Number.isSafeInteger(n) && n > 0 ? n : 0;
-  } catch (e) {
-    return 0;
-  }
-}
-
-function saveHighScore() {
-  clearTimeout(highScoreTimer);
-  highScoreTimer = null;
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = HIGH_SCORE_FILE + ".tmp";
-    fs.writeFileSync(tmp, highScore + "\n");
-    fs.renameSync(tmp, HIGH_SCORE_FILE);
-  } catch (e) {
-    console.error("TI-King: could not write " + HIGH_SCORE_FILE + " (" + e.message + ")");
-  }
-}
-
-// A player beat it: written a moment later, not on every step.
-function raiseHighScore(score) {
-  if (score <= highScore) return;
-  highScore = score;
-  if (!highScoreTimer) highScoreTimer = setTimeout(saveHighScore, 2000);
-}
-
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    if (highScoreTimer) saveHighScore();
-    process.exit(0);
-  });
-}
 const BOARD = boardSize(STAGES);
 const STAGE_VIEWS = STAGES.map(stageView);
 const randomStage = () => Math.floor(Math.random() * STAGES.length);
@@ -193,7 +151,7 @@ class Room {
     this.clients = new Map(); // id -> { id, conn, connected, dropTimer }
     this.slots = new Array(MAX_PLAYERS).fill(null); // { client: id, dev }
     this.cpuSlot = -1; // The computer's slot in a one-player game.
-    this.tally = [];   // Wins and scores kept when a game is stopped with Esc.
+    this.tally = [];   // Wins kept when a game is stopped with Esc.
     this.queue = []; // { client: id, dev }, asked during a game, in order
     this.leaving = new Set(); // Slots whose players leave at the next round.
     this.match = null;
@@ -398,33 +356,30 @@ class Room {
       slots.push(this.cpuSlot);
     }
     this.match = new Match(slots, STAGES, cpu, this.nextStage);
-    // Back from a game stopped with Esc: the same players keep their scores.
+    // Back from a game stopped with Esc: the same players keep their wins.
     for (const p of this.match.players) {
       const kept = this.tally[p.slot];
       const s = this.slots[p.slot];
       if (!kept) continue;
-      if (p.cpu ? kept.cpu : s && kept.client === s.client && kept.dev === s.dev) {
-        p.wins = kept.wins;
-        p.score = kept.score;
-      }
+      if (p.cpu ? kept.cpu : s && kept.client === s.client && kept.dev === s.dev) p.wins = kept.wins;
     }
     this.tally = [];
     this.match.beforeRound = () => this.betweenRounds();
     this.lastState = null;
     this.sendRoom();
-    this.loop = setInterval(() => this.step(), STEP_MS);
+    this.runSteps();
   }
 
   // Esc from a player: everyone goes back to the title screen, and the
-  // wins and scores so far carry over to the next game.
+  // wins so far carry over to the next game.
   quit(client) {
     const match = this.match;
     if (!match || !this.slots.some((s) => s && s.client === client.id)) return;
     this.tally = [];
     for (const p of match.players) {
       const s = this.slots[p.slot];
-      if (p.cpu) this.tally[p.slot] = { cpu: true, wins: p.wins, score: p.score };
-      else if (s && !p.gone) this.tally[p.slot] = { client: s.client, dev: s.dev, wins: p.wins, score: p.score };
+      if (p.cpu) this.tally[p.slot] = { cpu: true, wins: p.wins };
+      else if (s && !p.gone) this.tally[p.slot] = { client: s.client, dev: s.dev, wins: p.wins };
     }
     this.lastKing = match.solo ? -1 : match.leader;
     this.stop();
@@ -432,13 +387,28 @@ class Room {
     this.sendRoom();
   }
 
+  // One step every STEP_MS, timed from the start of the game so that the
+  // steps keep an even beat (setInterval drifts and bunches up). Far behind
+  // (the server was busy), it starts the beat again instead of rushing.
+  runSteps() {
+    const match = this.match;
+    let at = performance.now();
+    const next = () => {
+      this.loop = null;
+      this.step();
+      if (this.match !== match) return;
+      at += STEP_MS;
+      const now = performance.now();
+      if (now - at > 3 * STEP_MS) at = now;
+      this.loop = setTimeout(next, Math.max(0, at + STEP_MS - now));
+    };
+    this.loop = setTimeout(next, STEP_MS);
+  }
+
   step() {
     const match = this.match;
     match.update();
-    for (const p of match.players) if (!p.cpu) raiseHighScore(p.score);
-    const snap = match.snapshot();
-    snap.highScore = highScore;
-    this.lastState = JSON.stringify(snap);
+    this.lastState = JSON.stringify(match.snapshot());
     this.broadcast(this.lastState);
     if (match.phase === "end") {
       this.lastKing = match.solo ? -1 : match.leader;
@@ -449,7 +419,7 @@ class Room {
   }
 
   stop() {
-    clearInterval(this.loop);
+    clearTimeout(this.loop);
     this.loop = null;
     this.match = null;
     this.cpuSlot = -1;
@@ -481,7 +451,6 @@ class Room {
         code: this.code,
         playing: this.playing,
         lastKing: this.lastKing,
-        highScore,
         stage: STAGE_VIEWS[this.nextStage],
         open: this.open,
         watchers,
@@ -495,7 +464,7 @@ class Room {
           const same = kept && kept.client === s.client && kept.dev === s.dev;
           return {
             taken: true, mine, dev: mine ? s.dev : null, online: Boolean(owner && owner.connected),
-            wins: same ? kept.wins : 0, score: same ? kept.score : 0,
+            wins: same ? kept.wins : 0,
           };
         }),
       });
@@ -515,6 +484,20 @@ function findOpenRoom() {
     if (!room.open || room.playing || room.freeSlots === 0) continue;
     if (room.clients.size >= MAX_CLIENTS_PER_ROOM) continue;
     if (!best || room.freeSlots < best.freeSlots) best = room;
+  }
+  return best;
+}
+
+// NEW: a game nobody plays in (every slot free, in its lobby, someone still
+// connected), private ones first, rather than one more empty game in the
+// list. An open one becomes private, as NEW promises.
+function findEmptyRoom() {
+  let best = null;
+  for (const room of rooms.values()) {
+    if (room.playing || room.freeSlots < MAX_PLAYERS) continue;
+    if (room.clients.size >= MAX_CLIENTS_PER_ROOM) continue;
+    if (![...room.clients.values()].some((c) => c.connected)) continue;
+    if (!best || (best.open && !room.open)) best = room;
   }
   return best;
 }
@@ -547,11 +530,15 @@ function onConnection(conn) {
     if (msg.t !== "hello") return;
     clearTimeout(helloTimer);
 
-    // The room in the link, a new private room, or the best open room.
+    // The room in the link, an empty or new private room, or the best open room.
     let code = typeof msg.room === "string" ? msg.room.toUpperCase() : "";
     const linked = CODE_RE.test(code);
     if (linked) room = rooms.get(code) || null;
     else if (msg.new !== true) room = findOpenRoom();
+    else if ((room = findEmptyRoom()) && room.open) {
+      room.open = false;
+      room.sendRoom();
+    }
     if (!room) {
       if (rooms.size >= MAX_ROOMS) return conn.close(1013, "server full");
       if (!linked) code = newCode();

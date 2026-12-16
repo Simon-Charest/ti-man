@@ -12,7 +12,7 @@
 (() => {
   const {
     MAZE, ROWS, COLS, WALL, DOT, POWER, GATE, FRUIT, CELL_CODES,
-    STEP_MS, PLAYER_STEP_MS, GHOST_STEP_MS, MAX_PLAYERS, SOLO_LIVES, FLASH_STEPS, CORNERS, START_FACE,
+    STEP_MS, PLAYER_STEP_MS, GHOST_STEP_MS, MAX_PLAYERS, SOLO_LIVES, FLASH_STEPS, CORNERS, START_FACE, wrap,
   } = window.TIKing;
 
   // ---------------------------------------------------------------------------
@@ -83,7 +83,7 @@
     if (!dev) return "";
     const [kind, n] = dev.split(":");
     if (kind === "touch") return "TOUCH";
-    return kind === "key" ? KEY_SETS[Number(n)].name : "PAD " + (Number(n) + 1);
+    return kind === "key" ? KEY_SETS[Number(n)].name : "CONTROLLER " + (Number(n) + 1);
   }
 
   // ---------------------------------------------------------------------------
@@ -305,42 +305,131 @@
   // Gliding between the tiles the server sends
   // ---------------------------------------------------------------------------
 
+  // Each player and ghost walks, at its own steady speed, the tiles the
+  // server sends, one after the other: a snapshot that comes a little early
+  // or late does not make it jump or stop. When it falls behind (a burst of
+  // snapshots after a slow moment), it walks faster until it has caught up.
+  // A step through the edge of the stage slides out one side and in the
+  // other; a late turn (see setWant in shared/game.js) goes round the corner.
+  // Positions are kept unwrapped while walking: -0.5 is half off the left.
+  const CATCH_UP = 0.6;   // Extra speed for each tile behind past the first.
+  const MAX_BEHIND = 4;   // Further behind than this, it jumps.
+
   class Glide {
     constructor() {
       this.tracks = new Map();
     }
 
-    set(key, r, c, now, ms) {
-      const t = this.tracks.get(key);
+    // board: { rows, cols, open(r, c) } of the stage being played.
+    set(key, r, c, now, ms, board) {
+      let t = this.tracks.get(key);
       if (!t) {
-        this.tracks.set(key, { fromR: r, fromC: c, r, c, start: 0, ms });
+        t = { r, c, from: [r, c], path: [], last: [r, c], ms, time: now, rows: board.rows, cols: board.cols };
+        this.tracks.set(key, t);
         return;
       }
-      if (t.r === r && t.c === c) return;
-      // A jump of more than one tile (the tunnel, a respawn) does not glide.
-      const far = Math.abs(t.r - r) + Math.abs(t.c - c) > 1;
-      t.fromR = far ? r : t.r;
-      t.fromC = far ? c : t.c;
+      t.ms = ms;
+      t.rows = board.rows; t.cols = board.cols;
+      const [lr, lc] = t.last;
+      const dr = wrapDelta(r - wrap(lr, board.rows), board.rows);
+      const dc = wrapDelta(c - wrap(lc, board.cols), board.cols);
+      if (dr === 0 && dc === 0) return;
+      if (Math.abs(dr) + Math.abs(dc) === 1) {
+        this.walk(t, lr + dr, lc + dc);
+      } else if (Math.abs(dr) === 1 && Math.abs(dc) === 1) {
+        // Round the corner, through whichever tile is open.
+        if (board.open(wrap(lr + dr, board.rows), wrap(lc, board.cols))) this.walk(t, lr + dr, lc);
+        else this.walk(t, lr, lc + dc);
+        this.walk(t, lr + dr, lc + dc);
+      } else {
+        this.jump(t, r, c);
+      }
+      if (this.behind(t) > MAX_BEHIND) this.jump(t, r, c);
+    }
+
+    jump(t, r, c) {
       t.r = r; t.c = c;
-      t.start = now; t.ms = ms;
+      t.from = [r, c];
+      t.path = [];
+      t.last = [r, c];
     }
 
-    progress(key, now) {
-      const t = this.tracks.get(key);
-      if (!t) return 1;
-      const p = (now - t.start) / t.ms;
-      return p < 0 ? 0 : p > 1 ? 1 : p;
+    walk(t, r, c) {
+      const path = t.path;
+      // Back to the tile before: turn round where it stands instead of
+      // walking on and back.
+      const before = path.length >= 2 ? path[path.length - 2] : path.length === 1 ? t.from : null;
+      if (before && before[0] === r && before[1] === c) {
+        if (path.length === 1) { t.from = path[0]; path[0] = [r, c]; }
+        else path.pop();
+      } else {
+        path.push([r, c]);
+      }
+      t.last = [r, c];
     }
 
-    position(key, now) {
+    // Tiles still to walk.
+    behind(t) {
+      if (!t.path.length) return 0;
+      const [r, c] = t.path[0];
+      return Math.abs(r - t.r) + Math.abs(c - t.c) + t.path.length - 1;
+    }
+
+    // Once a frame: everyone walks on.
+    update(now) {
+      for (const t of this.tracks.values()) {
+        const dt = Math.min(now - t.time, 1000);
+        t.time = now;
+        let budget = dt / t.ms * (1 + CATCH_UP * Math.max(0, this.behind(t) - 1));
+        while (budget > 0 && t.path.length) {
+          const [r, c] = t.path[0];
+          const dist = Math.abs(r - t.r) + Math.abs(c - t.c);
+          if (budget < dist) {
+            t.r += Math.sign(r - t.r) * budget;
+            t.c += Math.sign(c - t.c) * budget;
+            break;
+          }
+          budget -= dist;
+          t.r = r; t.c = c;
+          t.from = t.path.shift();
+          this.rewrap(t);
+        }
+      }
+    }
+
+    // Through an edge: back inside the stage, the whole track at once.
+    rewrap(t) {
+      const kr = Math.floor(t.from[0] / t.rows) * t.rows, kc = Math.floor(t.from[1] / t.cols) * t.cols;
+      if (!kr && !kc) return;
+      const shift = ([r, c]) => [r - kr, c - kc];
+      t.r -= kr; t.c -= kc;
+      t.from = shift(t.from);
+      t.last = shift(t.last);
+      t.path = t.path.map(shift);
+    }
+
+    // How far into its current tile, 0 to 1; 1 when standing still.
+    progress(key) {
       const t = this.tracks.get(key);
-      const p = this.progress(key, now);
-      return [t.fromC + (t.c - t.fromC) * p, t.fromR + (t.r - t.fromR) * p];
+      if (!t || !t.path.length) return 1;
+      return Math.min(1, Math.abs(t.r - t.from[0]) + Math.abs(t.c - t.from[1]));
+    }
+
+    position(key) {
+      const t = this.tracks.get(key);
+      return t ? [t.c, t.r] : [0, 0];
     }
 
     clear() {
       this.tracks.clear();
     }
+  }
+
+  // The shortest way from one row (or column) to another, through the edges.
+  function wrapDelta(d, size) {
+    if (d > size / 2) return d - size;
+    if (d < -size / 2) return d + size;
+    return d;
   }
 
   // ---------------------------------------------------------------------------
@@ -592,8 +681,12 @@
       const now = performance.now();
       if (!this.state || s.round !== this.state.round || s.stage !== this.state.stage) this.glide.clear();
       // Big players move every step, small ones a little slower (see shared/game.js).
-      for (const p of s.players) this.glide.set("p" + p.slot, p.r, p.c, now, p.power > 0 ? STEP_MS : PLAYER_STEP_MS);
-      s.ghosts.forEach((g, i) => this.glide.set("g" + i, g.r, g.c, now, g.scared ? 2 * STEP_MS : GHOST_STEP_MS));
+      const board = {
+        rows: s.rows, cols: s.cols,
+        open: (r, c) => { const ch = s.maze[r * s.cols + c]; return ch !== "#" && ch !== "-"; },
+      };
+      for (const p of s.players) this.glide.set("p" + p.slot, p.r, p.c, now, p.power > 0 ? STEP_MS : PLAYER_STEP_MS, board);
+      s.ghosts.forEach((g, i) => this.glide.set("g" + i, g.r, g.c, now, g.scared ? 2 * STEP_MS : GHOST_STEP_MS, board));
       this.state = s;
       for (const name of s.events) this.sound.event(name);
     }
@@ -681,7 +774,7 @@
     }
 
     // Esc: a player in a game stops it for everyone (back to the title
-    // screen, scores kept); otherwise it leaves the slots or the queue.
+    // screen, wins kept); otherwise it leaves the slots or the queue.
     escape() {
       if (this.room && this.room.playing && this.room.slots.some((s) => s.mine)) this.send({ t: "quit" });
       else this.send({ t: "leave" });
@@ -832,6 +925,22 @@
       else this.boardCtx.drawImage(this.pattern(rows, colour), x, y);
     }
 
+    // Half through an edge of the stage, drawn on both sides, each cut at the edge.
+    blitWrapped(rows, colour, col, row, magnified) {
+      const cols = this.stageCols, nrows = this.stageRows;
+      const outC = col < 0 ? cols : col > cols - 1 ? -cols : 0;
+      const outR = row < 0 ? nrows : row > nrows - 1 ? -nrows : 0;
+      if (!outC && !outR) return this.blit(rows, colour, col, row, magnified);
+      const g = this.boardCtx;
+      g.save();
+      g.beginPath();
+      g.rect(this.offX, this.offY, cols * 8, nrows * 8);
+      g.clip();
+      this.blit(rows, colour, col, row, magnified);
+      this.blit(rows, colour, col + outC, row + outR, magnified);
+      g.restore();
+    }
+
     draw(now) {
       // A game has started but its first state is not here yet: keep the
       // last picture rather than draw the wrong stage for a moment.
@@ -882,14 +991,15 @@
     }
 
     drawActors(s, now) {
+      this.glide.update(now);
       if (s.phase !== "over") {
         s.ghosts.forEach((gh, i) => {
-          const [x, y] = this.glide.position("g" + i, now);
+          const [x, y] = this.glide.position("g" + i);
           if (gh.scared) {
             const flash = s.power <= FLASH_STEPS && s.power % 2 === 0;
-            this.blit(SCARED_BITS, flash ? WHITE : DARK_BLUE, x, y);
+            this.blitWrapped(SCARED_BITS, flash ? WHITE : DARK_BLUE, x, y);
           } else {
-            this.blit(GHOST_BITS, GHOST_COLOURS[i], x, y);
+            this.blitWrapped(GHOST_BITS, GHOST_COLOURS[i], x, y);
           }
         });
       }
@@ -897,21 +1007,21 @@
       const order = [...s.players].sort((a, b) => (a.power > 0) - (b.power > 0));
       for (const p of order) {
         const key = "p" + p.slot;
-        const [x, y] = this.glide.position(key, now);
+        const [x, y] = this.glide.position(key);
         const colour = PLAYER_COLOURS[p.slot];
         if (!p.alive) {
           // Eaten players blink for a moment where they fell.
-          if (!p.gone && p.died < 12 && Math.floor(now / 100) & 1) this.blit(PLAYER_BITS[0], colour, x, y);
+          if (!p.gone && p.died < 12 && Math.floor(now / 100) & 1) this.blitWrapped(PLAYER_BITS[0], colour, x, y);
           continue;
         }
         let frame = p.face;
-        const t = this.glide.progress(key, now);
+        const t = this.glide.progress(key);
         if (s.phase === "dying" || (s.phase === "playing" && t >= 0.5 && t < 1)) frame = 0;
         // While someone is big, the small players turn blue like the ghosts.
         const powered = p.power > 0;
         const flash = s.power > 0 && s.power <= FLASH_STEPS && s.power % 2 === 0;
         const body = s.power > 0 ? (flash ? WHITE : powered ? colour : DARK_BLUE) : colour;
-        this.blit(PLAYER_BITS[frame], body, x, y, powered && !flash);
+        this.blitWrapped(PLAYER_BITS[frame], body, x, y, powered && !flash);
       }
     }
 
@@ -963,7 +1073,7 @@
     // Each player's HUD sits in the corner it starts from: P1 bottom left,
     // P2 bottom right, P3 top right, P4 top left, always the same two lines:
     //   (icon) WASD
-    //   00000 | 0 WIN
+    //   0 WIN
     // On the right-hand side, mirrored.
     hudCorner(slot) {
       const right = slot === 1 || slot === 2;
@@ -987,18 +1097,13 @@
           here = true;
           name = info.cpu ? "CPU" : info.mine ? deviceName(info.dev) : info.online ? "REMOTE" : "AWAY";
         }
-        const score = p ? p.score : info.score || 0;
         const wins = p ? p.wins : info.wins || 0;
         const colour = here ? PLAYER_COLOURS[slot] : GRAY;
         this.hudIcon(colour, right ? edge - 1 : edge, row);
         this.text(name, colour, right ? edge - 1.25 : edge + 1.25, row, 0.7, align);
-        this.text(String(score).padStart(5, "0") + " | " + winsText(wins), here ? WHITE : GRAY, edge, row + 1, 0.7, align);
+        this.text(winsText(wins), here ? WHITE : GRAY, edge, row + 1, 0.7, align);
       }
-
-      // The high score, between the two top players (data/high_score.txt on the server).
       const middle = (this.boardCols + 2) / 2;
-      const high = Math.max(s && s.highScore || 0, this.room && this.room.highScore || 0);
-      this.text("HIGH SCORE " + String(high).padStart(5, "0"), WHITE, middle, 0.5, 0.7, "center");
 
       // Status row under the bottom players.
       const row = this.boardRows + 4;
@@ -1030,7 +1135,6 @@
         else this.banner("NO WINNER", WHITE, 12, 1.4);
       } else if ((s.phase === "over" || s.phase === "end") && s.solo) {
         this.banner("GAME OVER", MEDIUM_RED, 6);
-        this.banner("SCORE " + s.players[0].score, WHITE, 14);
       }
     }
 

@@ -6,8 +6,6 @@
 const assert = require("assert");
 const { spawn } = require("child_process");
 const path = require("path");
-const os = require("os");
-const fs = require("fs");
 const G = require("../shared/game");
 const music = require("../shared/music");
 const STAGE_LIST = require("../shared/stages.json");
@@ -28,14 +26,10 @@ const open = (ch) => ch !== "#" && ch !== "-";
 const at = (r, c) => (r < 0 || r >= G.ROWS ? "#" : G.MAZE[r][(c + G.COLS) % G.COLS]);
 const inPen = (r, c) => G.MAZE[r][c] === "G";
 
-const TEST_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "ti-king-test-"));
-process.on("exit", () => fs.rmSync(TEST_DATA, { recursive: true, force: true }));
-
 function startServer() {
   const port = 39000 + Math.floor(Math.random() * 1000);
   const server = spawn(process.execPath, [path.join(__dirname, "..", "server", "server.js")], {
-    // A folder of its own for the high score, never the real one.
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", TI_KING_DATA: TEST_DATA },
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   return new Promise((resolve) => server.stdout.once("data", () => resolve({ port, server })));
@@ -264,6 +258,24 @@ function connectTo(port) {
     assert.strictEqual(a.want, 2, "controls are back after the bounce");
   });
 
+  await test("a turn that comes one step late is still taken, from the opening", () => {
+    const m = new G.Match([0, 1]);
+    m.phase = "playing";
+    const p = m.players[0];
+    // Along row 4, rightwards: (5, 5) below is open, (5, 6) is a wall.
+    assert.ok(m.playerOpen(5, 5) && !m.playerOpen(5, 6) && !m.playerOpen(5, 7));
+    const place = (c) => Object.assign(p, { r: 4, c, prevR: 4, prevC: c - 1, moved: true, dir: 2, want: 2, bumped: 0 });
+    place(6);
+    m.setWant(p.slot, 3);
+    m.movePlayers();
+    assert.deepStrictEqual([p.r, p.c, p.dir], [5, 5, 3], "down from the opening just passed");
+    // Two steps late is too late: it keeps going.
+    place(7);
+    m.setWant(p.slot, 3);
+    m.movePlayers();
+    assert.ok(p.r === 4 && p.c >= 7 && p.dir === 2, "no turn back two tiles");
+  });
+
   await test("a small player and a blue ghost pass through each other", () => {
     const m = new G.Match([0, 1]);
     m.phase = "playing";
@@ -274,10 +286,10 @@ function connectTo(port) {
     g.frightened = true;
     g.r = small.r; g.c = small.c;
     m.collideGhosts();
-    assert.ok(small.alive && g.frightened && small.score === 0, "neither eats the other");
+    assert.ok(small.alive && g.frightened, "neither eats the other");
     g.r = big.r; g.c = big.c;
     m.collideGhosts();
-    assert.ok(big.alive && !g.frightened && big.score > 0, "the big player eats it");
+    assert.ok(big.alive && !g.frightened, "the big player eats it");
   });
 
   await test("a second power pellet refreshes everyone big, so all powers end together", () => {
@@ -380,7 +392,6 @@ function connectTo(port) {
   });
 
   await test("server: joins and leaves during a game wait for the next round; the computer makes way", () => {
-    process.env.TI_KING_DATA = TEST_DATA;
     const { Room } = require("../server/server");
     const room = new Room("TEST", false);
     const browser = (id) => room.attach(id, { send() {} });
@@ -512,6 +523,9 @@ function connectTo(port) {
       const p = await hello("pppppppppppp", { new: true });
       assert.notStrictEqual(p.room, a.room);
       assert.strictEqual((await p.wait((m) => m.t === "room")).open, false);
+      // NEW again goes to that empty game instead of making another one.
+      const q = await hello("qqqqqqqqqqqq", { new: true });
+      assert.strictEqual(q.room, p.room, "NEW reuses an empty game");
       // Every browser sees every game, private ones too, to join one another.
       await a.wait((m) => m.t === "rooms" && m.list.some((r) => r.code === p.room) && m.list.some((r) => r.code === a.room && r.players === 1));
       const c = await hello("cccccccccccc");
@@ -539,13 +553,13 @@ function connectTo(port) {
       const seated = await b.wait((m) => m.t === "room" && m.playing && m.slots.some((s) => s.mine && s.dev === "pad:0"), 20000);
       assert.ok(seated.slots[0].mine, "B plays P1");
       await b.wait((m) => m.t === "state" && m.players.some((pl) => pl.slot === 0 && !pl.gone && !pl.cpu), 5000);
-      for (const ws of [b, c, d, p]) ws.close();
+      for (const ws of [b, c, d, p, q]) ws.close();
     } finally {
       server.kill();
     }
   });
 
-  await test("server: Esc stops the game for everyone and keeps the scores", async () => {
+  await test("server: Esc stops the game for everyone and keeps the wins", async () => {
     const { server, port } = await startServer();
     try {
       const a = await connectTo(port);
@@ -573,14 +587,12 @@ function connectTo(port) {
     }
   });
 
-  await test("server: the high score is read from data/high_score.txt and sent", async () => {
-    fs.writeFileSync(path.join(TEST_DATA, "high_score.txt"), "54321\n");
+  await test("server: the game list shows a private room; touch arrows play", async () => {
     const { server, port } = await startServer();
     try {
       const ws = await connectTo(port);
       ws.json({ t: "hello", id: "hhhhhhhhhhhh", new: true });
       const room = await ws.wait((m) => m.t === "room");
-      assert.strictEqual(room.highScore, 54321);
       // The game list shows this private room.
       await ws.wait((m) => m.t === "rooms" && m.list.some((r) => r.code === room.code && r.players === 0));
       ws.json({ t: "join", dev: "touch:0" }); // The mobile mode's arrows.
@@ -588,7 +600,7 @@ function connectTo(port) {
       await ws.wait((m) => m.t === "rooms" && m.list.some((r) => r.code === room.code && r.players === 1));
       ws.json({ t: "start" });
       const state = await ws.wait((m) => m.t === "state");
-      assert.strictEqual(state.highScore, 54321);
+      assert.ok(state.players.every((pl) => !("score" in pl)), "no scores");
       ws.close();
     } finally {
       server.kill();

@@ -39,14 +39,6 @@ It is a separate game from TI-Man, in the same repository.
   joins, the CPU makes way at the next round; if the others leave, it comes
   back.
 
-| Points | |
-| --- | --- |
-| Dot | 10 |
-| Power pellet | 50 |
-| Fruit | 100 |
-| Ghost | 200, 400, 800, 1600 in a row |
-| Player | 500 |
-
 ## Rooms and players
 
 Each game takes place in a **room** with a four-letter code. Opening
@@ -54,7 +46,8 @@ Each game takes place in a **room** with a four-letter code. Opening
 the most players waiting in its lobby, or a new open room if none is free.
 A link with a code (for example `https://ti-king.slcti.ca/#BCDF`) goes to that
 room, and **NEW** (under the room list) makes a private room that strangers
-are never sent to. Entering a room copies its link, ready to share so others
+are never sent to; if a game nobody plays in already exists, NEW goes there
+(and makes it private) instead of adding another empty game. Entering a room copies its link, ready to share so others
 can join it. A room has 4 player slots, filled from any mix of:
 
 - the 4 key sets on one keyboard,
@@ -91,7 +84,7 @@ there.
 | Join | Any key of a set | A, or any direction |
 | Steer | Direction keys | D-pad or left stick |
 | Start the game | Enter or Space | Start |
-| Stop the game for everyone, back to the title screen (wins and scores are kept for the next game) | Esc or Backspace | Back / Select |
+| Stop the game for everyone, back to the title screen (wins are kept for the next game) | Esc or Backspace | Back / Select |
 | Leave (lobby only) | Esc or Backspace (all local players) | B |
 
 On a phone or tablet the page turns to **mobile mode**: an on-screen cross
@@ -192,14 +185,13 @@ the whole system (not only through nvm). Options such as `-Server`, `-User`,
 
 The server is in charge: it runs each game at 7 steps per second and sends
 every browser a snapshot after each step. Browsers send only key presses and
-draw the snapshots, gliding the players and ghosts between tiles. Graphics
+draw the snapshots: each player and ghost walks the tiles it is sent at a
+steady speed, so snapshots that come early or late do not make it jump or
+stop, and it hurries a little when it falls behind. A turn that reaches the
+server one step after the player passed the opening is still taken, from the
+opening, so a little lag does not make players miss corners. Graphics
 use the TMS9918A palette with 8x8 patterns (16x16 when powered, like
 magnified TI sprites) and sound uses TMS9919-style square-wave tones.
-
-The high score is kept in `data/high_score.txt` (one number), read when the
-server starts and saved a few seconds after it is beaten. CPU scores do not
-count. Set `TI_KING_DATA` to keep it elsewhere: the installed server uses
-`/var/lib/ti-king`.
 
 ## The start tune
 

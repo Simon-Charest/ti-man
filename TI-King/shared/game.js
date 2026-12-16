@@ -80,7 +80,6 @@
   const STRING_MIN = 3, STRING_MAX = 7;  // Dots in a string.
   const FLOOR_PER_STRING = 30;           // One string for this much floor.
   const MIN_STRINGS = 3;
-  const DOT_POINTS = 10, POWER_POINTS = 50, FRUIT_POINTS = 100, GHOST_POINTS = 200, PLAYER_POINTS = 500;
 
   // Up, right, down, left; ghosts break ties in up/left/down/right order.
   const DR = [0, -1, 0, 1, 0];
@@ -221,9 +220,9 @@
 
     newPlayer(slot) {
       return {
-        slot, r: 0, c: 0, prevR: 0, prevC: 0, dir: 0, want: 0, face: 2,
-        moved: false, alive: true, gone: false, power: 0, chain: 0,
-        score: 0, wins: 0, lives: SOLO_LIVES, dieTick: -1000, cpu: false, bumped: 0,
+        slot, r: 0, c: 0, prevR: 0, prevC: 0, dir: 0, want: 0, late: 0, face: 2,
+        moved: false, alive: true, gone: false, power: 0,
+        wins: 0, lives: SOLO_LIVES, dieTick: -1000, cpu: false, bumped: 0,
       };
     }
 
@@ -339,9 +338,9 @@
       for (const p of this.players) {
         [p.r, p.c] = this.stage.starts[p.slot];
         p.prevR = p.r; p.prevC = p.c;
-        p.dir = 0; p.want = 0; p.bumped = 0;
+        p.dir = 0; p.want = 0; p.late = 0; p.bumped = 0;
         p.face = this.stage.faces[p.slot];
-        p.power = 0; p.chain = 0;
+        p.power = 0;
         p.moved = false;
       }
       for (const g of this.ghosts) {
@@ -363,7 +362,16 @@
     setWant(slot, d) {
       const p = this.player(slot);
       // A bounced player's controls wait for the bounce to finish.
-      if (p && d >= 1 && d <= 4 && !p.bumped) p.want = d;
+      if (!p || !(d >= 1 && d <= 4) || p.bumped) return;
+      p.want = d;
+      // A turn pressed at an opening the player has just passed (the key
+      // took a moment to get here) is still taken, at the next step, from
+      // the tile before.
+      p.late = 0;
+      if (this.phase === "playing" && p.alive && p.moved && d !== p.dir && d !== reverse(p.dir) &&
+          !this.playerOpen(p.r + DR[d], p.c + DC[d]) && this.playerOpen(p.prevR + DR[d], p.prevC + DC[d])) {
+        p.late = d;
+      }
     }
 
     // A player left for good. The last one standing wins the round as usual;
@@ -487,15 +495,24 @@
       for (const p of this.players) if (p.bumped > 0) p.bumped--;
       for (const p of this.players) if (p.cpu && p.alive && !p.bumped) this.steerCpu(p);
       for (const p of this.players) {
-        p.prevR = p.r; p.prevC = p.c;
+        // A late turn starts again from the opening (see setWant).
+        // A bounce steps it back to where it really was, and nobody else
+        // may be standing in the opening.
+        const late = p.late && p.late === p.want && p.alive && !p.bumped && p.moved &&
+          !this.players.some((o) => o !== p && o.alive && o.r === p.prevR && o.c === p.prevC);
+        p.late = 0;
+        const fromR = p.r, fromC = p.c;
+        if (late) { p.r = p.prevR; p.c = p.prevC; }
+        p.prevR = fromR; p.prevC = fromC;
         p.moved = false;
         if (!p.alive) continue;
         const w = p.want;
         if (w && this.playerOpen(p.r + DR[w], p.c + DC[w])) p.dir = w;
         const d = p.dir;
         if (!d) continue;
-        // Small players sit out one step in PLAYER_REST_EVERY; big ones never do.
-        if (p.power === 0 && this.roundStep % PLAYER_REST_EVERY === 0) continue;
+        // Small players sit out one step in PLAYER_REST_EVERY; big ones never
+        // do, nor does a late turn, which would otherwise step back first.
+        if (p.power === 0 && !late && this.roundStep % PLAYER_REST_EVERY === 0) continue;
         const [r, c] = this.next(p.r, p.c, d);
         if (!this.playerOpen(r, c)) continue;
         p.r = r; p.c = c;
@@ -649,7 +666,6 @@
       victim.alive = false;
       victim.power = 0;
       victim.dieTick = this.tick;
-      eater.score += PLAYER_POINTS;
       this.events.push("eatplayer");
     }
 
@@ -660,20 +676,16 @@
         if (cell === DOT) {
           this.map[p.r][p.c] = EMPTY;
           this.dotsLeft--;
-          p.score += DOT_POINTS;
           this.events.push("chomp");
         } else if (cell === FRUIT) {
           this.map[p.r][p.c] = EMPTY;
-          p.score += FRUIT_POINTS;
           this.events.push("fruit");
         } else if (cell === POWER) {
           this.map[p.r][p.c] = EMPTY;
-          p.score += POWER_POINTS;
           // Everyone already big starts over with the eater, so all powers
           // run out together.
           for (const o of this.players) if (o.alive && o.power > 0) o.power = POWER_STEPS;
           p.power = POWER_STEPS;
-          p.chain = 0;
           for (const g of this.ghosts) {
             if (g.state !== PEN) {
               g.frightened = true;
@@ -779,8 +791,6 @@
           // A small player and a blue ghost pass through each other.
           if (p.power === 0 && g.frightened) continue;
           if (p.power > 0) {
-            p.score += GHOST_POINTS << Math.min(p.chain, 3);
-            p.chain++;
             g.frightened = false;
             g.state = PEN;
             [g.r, g.c] = this.spawnTile(g);
@@ -836,7 +846,7 @@
         maze: this.map.map((row) => row.map((cell) => CELL_CHARS[cell]).join("")).join(""),
         players: this.players.map((p) => ({
           slot: p.slot, cpu: p.cpu, r: p.r, c: p.c, face: p.face, alive: p.alive, gone: p.gone,
-          power: p.power, score: p.score, wins: p.wins, lives: p.lives, died: this.tick - p.dieTick,
+          power: p.power, wins: p.wins, lives: p.lives, died: this.tick - p.dieTick,
         })),
         ghosts: this.ghosts.map((g) => ({ r: g.r, c: g.c, out: g.state !== PEN, scared: g.frightened })),
         power,
