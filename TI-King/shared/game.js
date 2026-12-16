@@ -52,28 +52,34 @@
   const CELL_CODES = { "#": WALL, ".": DOT, "o": POWER, "-": GATE, "f": FRUIT };
   const CELL_CHARS = [" ", "#", ".", "o", "-", "f"];
 
-  const STEP_MS = 140;
+  // Speeds: a big (powered) player moves a tile every step; a small one sits
+  // out one step in PLAYER_REST_EVERY, so big players are 20% faster. Ghosts
+  // sit out one step in GHOST_REST_EVERY (80% of a small player's speed), and
+  // frightened ones move every other step.
+  const STEP_MS = 117;
+  const PLAYER_REST_EVERY = 6;
+  const PLAYER_STEP_MS = STEP_MS * PLAYER_REST_EVERY / (PLAYER_REST_EVERY - 1); // About 140 ms a tile.
+  const GHOST_REST_EVERY = 3;
+  const GHOST_STEP_MS = STEP_MS * GHOST_REST_EVERY / (GHOST_REST_EVERY - 1);    // About 175 ms a tile.
   const MAX_PLAYERS = 4;
   const SOLO_LIVES = 3;
-  const POWER_STEPS = 50;        // About 7 seconds.
-  const FLASH_STEPS = 14;        // Power flashes for its last 2 seconds.
-  const READY_STEPS = 22;        // Long enough for the start jingle.
-  const RESPAWN_STEPS = 10;
-  const DYING_STEPS = 14;
-  const ROUND_OVER_STEPS = 28;
-  const GAME_OVER_STEPS = 50;
+  const POWER_STEPS = 60;        // About 7 seconds.
+  const FLASH_STEPS = 17;        // Power flashes for its last 2 seconds.
+  const READY_STEPS = 27;        // About 3.2 seconds: long enough for the start tune.
+  const BUMP_STEPS = 4;          // Steps a bounced player ignores its controls.
+  const RESPAWN_STEPS = 12;
+  const DYING_STEPS = 17;
+  const ROUND_OVER_STEPS = 34;
+  const GAME_OVER_STEPS = 60;
   const GHOST_COUNT = 4;
   const GHOSTS_AT_START = 2;
-  const GHOST_EVERY_STEPS = 143; // One more ghost leaves the pen every 20 seconds.
-  // Ghosts are a bit slower than the players: they sit out one step in
-  // GHOST_REST_EVERY (80% speed); frightened ones move every other step.
-  const GHOST_REST_EVERY = 5;
-  const GHOST_STEP_MS = STEP_MS * GHOST_REST_EVERY / (GHOST_REST_EVERY - 1);
-  // Stages without power pellets get one at a random spot: 5 seconds into the
-  // round, then 8 seconds after the last one wore off.
-  const FIRST_PELLET_STEPS = 36;
-  const NEXT_PELLET_STEPS = 57;
-  const BIG_STAGE_DOTS = 40;     // Clearing this many dots plays the fanfare.
+  const GHOST_EVERY_STEPS = 171; // One more ghost leaves the pen every 20 seconds.
+  const GHOST_WAIT_STEPS = 10;   // Between ghosts leaving the pen, and after one is eaten.
+  // Dots come in batches of short strings at random places; the next batch
+  // pops up once the last dot of the one before is eaten.
+  const STRING_MIN = 3, STRING_MAX = 7;  // Dots in a string.
+  const FLOOR_PER_STRING = 30;           // One string for this much floor.
+  const MIN_STRINGS = 3;
   const DOT_POINTS = 10, POWER_POINTS = 50, FRUIT_POINTS = 100, GHOST_POINTS = 200, PLAYER_POINTS = 500;
 
   // Up, right, down, left; ghosts break ties in up/left/down/right order.
@@ -81,7 +87,7 @@
   const DC = [0, 0, 1, 0, -1];
   const TIE_ORDER = [1, 4, 3, 2];
   // Scatter/chase phase lengths in steps; even phases scatter, then chase forever.
-  const PHASE_STEPS = [20, 60, 20, 60, 15, 60, 15];
+  const PHASE_STEPS = [24, 72, 24, 72, 18, 72, 18];
   const PEN = 0, EXITING = 1, ACTIVE = 2;
   const SPAWN_ORDER = [1, 0, 2, 1]; // Ghosts' places in a pen of three tiles.
 
@@ -90,6 +96,22 @@
   const randInt = (n) => Math.floor(Math.random() * n);
 
   // --- Stages ---
+
+  // A pen without a gate (pyman's "X G X"): every opening into the row of
+  // floor around the spawn becomes a gate, so players cannot get in and only
+  // ghosts leave. The ghosts go out through the top one.
+  function closePen(cells, [gr, gc]) {
+    const open = (r, c) => r >= 0 && r < cells.length && c >= 0 && c < cells[r].length && cells[r][c] !== WALL;
+    let a = gc, b = gc;
+    while (open(gr, a - 1)) a--;
+    while (open(gr, b + 1)) b++;
+    if (b - a > 4) return null; // A long open row is no pen.
+    const openings = [];
+    for (let c = a; c <= b; c++) for (const r of [gr - 1, gr + 1]) if (open(r, c)) openings.push([r, c]);
+    if (!openings.some(([r]) => r < gr)) return null; // The ghosts need a way out at the top.
+    for (const [r, c] of openings) cells[r][c] = GATE;
+    return openings.filter(([r]) => r < gr).sort((x, y) => Math.abs(x[1] - gc) - Math.abs(y[1] - gc))[0];
+  }
 
   // A stage from rows of text, in either legend:
   //   TI-King: # wall, . dot, o power pellet, - pen gate, G pen tile; the
@@ -112,7 +134,7 @@
         else if (ch === ".") { cell = DOT; dots++; }
         else if (ch === "o") { cell = POWER; hasPower = true; }
         else if (ch === "f") cell = FRUIT;
-        else if (ch === "-") { cell = GATE; gate = [r, c]; }
+        else if (ch === "-") { cell = GATE; if (!gate) gate = [r, c]; } // The top gate is the way out.
         else if (ch === "G") spawns.push([r, c]);
         else if (ch >= "1" && ch <= "4") starts[Number(ch) - 1] = [r, c];
         else if (ch !== " ") throw new Error(name + ": unknown tile '" + ch + "'");
@@ -121,6 +143,7 @@
       cells.push(row);
     });
     if (!spawns.length) throw new Error(name + ": no ghost spawn (G)");
+    if (!gate) gate = closePen(cells, spawns[0]);
     // Player 1 bottom left, 2 bottom right, 3 top right, 4 top left, as in pyman.
     const corners = [[height - 2, 1], [height - 2, width - 2], [1, width - 2], [1, 1]];
     for (let i = 0; i < MAX_PLAYERS; i++) {
@@ -148,17 +171,17 @@
     for (let i = 1; i < MAX_PLAYERS; i++) {
       if (!reached.has(starts[i].join())) throw new Error(name + ": player " + (i + 1) + " cannot reach player 1");
     }
-    // Where a power pellet may appear: reachable empty floor, not next to a start or a spawn.
-    const near = (r, c, list) => list.some(([a, b]) => Math.abs(a - r) + Math.abs(b - c) <= 2);
-    const pelletTiles = [];
+    // Where dots and power pellets may appear: the floor players can reach,
+    // apart from the fruit's tile. The stage's own dots and pellets are not
+    // used: every batch is laid out at random.
+    const floor = [];
     for (let r = 0; r < height; r++) {
       for (let c = 0; c < width; c++) {
-        if (cells[r][c] === EMPTY && reached.has(r + "," + c) && !near(r, c, starts) && !near(r, c, spawns)) {
-          pelletTiles.push([r, c]);
-        }
+        if (reached.has(r + "," + c) && cells[r][c] !== FRUIT) floor.push([r, c]);
+        if (cells[r][c] === DOT || cells[r][c] === POWER) cells[r][c] = EMPTY;
       }
     }
-    return { name, rows: height, cols: width, cells, starts, faces, spawns, gate, hasPower, dots, pelletTiles };
+    return { name, rows: height, cols: width, cells, starts, faces, spawns, gate, hasPower, dots, floor };
   }
 
   const DEFAULT_STAGE = parseStage(MAZE, "TI-King");
@@ -177,15 +200,17 @@
     // slots: the player slots (0-3) taking part, in any order.
     // stages: the stages to pick from, one at random each round.
     // cpu: the slots, among those, that the computer plays.
-    constructor(slots, stages = [DEFAULT_STAGE], cpu = []) {
+    // first: the index of the first round's stage, or -1 for a random one.
+    constructor(slots, stages = [DEFAULT_STAGE], cpu = [], first = -1) {
       this.stages = stages.length ? stages : [DEFAULT_STAGE];
+      this.firstStage = first;
       this.stageIndex = -1;
       this.solo = slots.length === 1;
       this.players = slots.map((slot) => this.newPlayer(slot));
       for (const p of this.players) p.cpu = cpu.includes(p.slot);
       this.beforeRound = null; // Called before every round after the first.
       this.ghosts = Array.from({ length: GHOST_COUNT }, (_, index) => ({
-        index, r: 0, c: 0, dir: 1, state: PEN, frightened: false, releaseStep: 0,
+        index, r: 0, c: 0, dir: 1, state: PEN, frightened: false, releaseStep: 0, safeUntil: 0,
       }));
       this.tick = 0;
       this.round = 0;
@@ -198,7 +223,7 @@
       return {
         slot, r: 0, c: 0, prevR: 0, prevC: 0, dir: 0, want: 0, face: 2,
         moved: false, alive: true, gone: false, power: 0, chain: 0,
-        score: 0, wins: 0, lives: SOLO_LIVES, dieTick: -1000, cpu: false,
+        score: 0, wins: 0, lives: SOLO_LIVES, dieTick: -1000, cpu: false, bumped: 0,
       };
     }
 
@@ -228,7 +253,9 @@
     // A new stage every round, never the same one twice in a row.
     pickStage() {
       let index = randInt(this.stages.length);
-      if (this.stages.length > 1 && index === this.stageIndex) {
+      if (this.round === 1 && this.firstStage >= 0 && this.firstStage < this.stages.length) {
+        index = this.firstStage;
+      } else if (this.stages.length > 1 && index === this.stageIndex) {
         index = (index + 1 + randInt(this.stages.length - 1)) % this.stages.length;
       }
       this.stageIndex = index;
@@ -247,27 +274,52 @@
       this.resetActors();
       this.phase = "ready";
       this.timer = READY_STEPS;
-      this.jingle = true;
+      this.jingle = this.round === 1;   // The start tune plays once, at the start of the game.
     }
 
     loadMaze() {
       this.map = this.stage.cells.map((row) => row.slice());
-      this.dotsLeft = this.stage.dots;
-      this.pellet = false;
-      this.pelletIn = FIRST_PELLET_STEPS;
+      this.dotsLeft = 0;
+      this.layDots(false);
     }
 
-    // Every dot eaten: the dots (and the stage's own pellets and fruit) come back.
-    refill() {
-      const cells = this.stage.cells;
-      for (let r = 0; r < this.stage.rows; r++) {
-        for (let c = 0; c < this.stage.cols; c++) {
-          const cell = cells[r][c];
-          if ((cell === DOT || cell === POWER || cell === FRUIT) && this.map[r][c] === EMPTY) this.map[r][c] = cell;
+    // A new batch: a few strings of dots, each running straight along a
+    // corridor from a random tile, and a power pellet at the end of one of
+    // them unless one is still waiting on the board.
+    layDots(announce = true) {
+      const floor = this.stage.floor;
+      const free = (r, c) => this.map[r][c] === EMPTY && !this.players.some((p) => p.alive && p.r === r && p.c === c);
+      const strings = Math.max(MIN_STRINGS, Math.round(floor.length / FLOOR_PER_STRING));
+      const ends = [];
+      for (let n = 0, tries = 0; n < strings && tries < strings * 20; tries++) {
+        let [r, c] = floor[randInt(floor.length)];
+        if (!free(r, c)) continue;
+        const dirs = [1, 2, 3, 4].filter((d) => {
+          const [nr, nc] = this.next(r, c, d);
+          return this.playerOpen(nr, nc);
+        });
+        const d = dirs.length ? dirs[randInt(dirs.length)] : 0;
+        const length = STRING_MIN + randInt(STRING_MAX - STRING_MIN + 1);
+        let laid = 0;
+        while (laid < length && free(r, c)) {
+          this.map[r][c] = DOT;
+          this.dotsLeft++;
+          laid++;
+          ends.push([r, c, laid === length]);
+          if (!d) break;
+          [r, c] = this.next(r, c, d);
+          if (!this.playerOpen(r, c)) break;
         }
+        n++;
       }
-      this.dotsLeft = this.stage.dots;
-      if (this.stage.dots >= BIG_STAGE_DOTS) this.events.push("clear");
+      const hasPower = this.map.some((row) => row.includes(POWER));
+      if (!hasPower && ends.length) {
+        const lasts = ends.filter((e) => e[2]);
+        const [r, c] = (lasts.length ? lasts : ends)[randInt((lasts.length ? lasts : ends).length)];
+        this.map[r][c] = POWER;
+        this.dotsLeft--;
+      }
+      if (announce && ends.length) this.events.push("pellet");
     }
 
     spawnTile(g) {
@@ -280,7 +332,7 @@
       for (const p of this.players) {
         [p.r, p.c] = this.stage.starts[p.slot];
         p.prevR = p.r; p.prevC = p.c;
-        p.dir = 0; p.want = 0;
+        p.dir = 0; p.want = 0; p.bumped = 0;
         p.face = this.stage.faces[p.slot];
         p.power = 0; p.chain = 0;
         p.moved = false;
@@ -290,7 +342,8 @@
         g.dir = 1;
         g.state = PEN;
         g.frightened = false;
-        g.releaseStep = g.index * 8;
+        g.releaseStep = g.index * GHOST_WAIT_STEPS;
+        g.safeUntil = 0;
       }
       this.roundStep = 0;
       this.ghostLimit = GHOSTS_AT_START;
@@ -302,7 +355,8 @@
 
     setWant(slot, d) {
       const p = this.player(slot);
-      if (p && d >= 1 && d <= 4) p.want = d;
+      // A bounced player's controls wait for the bounce to finish.
+      if (p && d >= 1 && d <= 4 && !p.bumped) p.want = d;
     }
 
     // A player left for good. The last one standing wins the round as usual;
@@ -388,9 +442,8 @@
       this.collideGhosts();
       if (this.phase !== "playing") return;
       this.releaseGhosts();
-      this.dropPellet(powered);
 
-      if (this.dotsLeft === 0) this.refill();
+      if (this.dotsLeft <= 0) this.layDots();
       if (!this.solo) this.checkRoundEnd();
     }
 
@@ -424,7 +477,8 @@
     }
 
     movePlayers() {
-      for (const p of this.players) if (p.cpu && p.alive) this.steerCpu(p);
+      for (const p of this.players) if (p.bumped > 0) p.bumped--;
+      for (const p of this.players) if (p.cpu && p.alive && !p.bumped) this.steerCpu(p);
       for (const p of this.players) {
         p.prevR = p.r; p.prevC = p.c;
         p.moved = false;
@@ -433,6 +487,8 @@
         if (w && this.playerOpen(p.r + DR[w], p.c + DC[w])) p.dir = w;
         const d = p.dir;
         if (!d) continue;
+        // Small players sit out one step in PLAYER_REST_EVERY; big ones never do.
+        if (p.power === 0 && this.roundStep % PLAYER_REST_EVERY === 0) continue;
         const [r, c] = this.next(p.r, p.c, d);
         if (!this.playerOpen(r, c)) continue;
         p.r = r; p.c = c;
@@ -452,13 +508,13 @@
       const powered = p.power > 3;
       const threats = [], prey = [];
       for (const g of this.ghosts) {
-        if (g.state === PEN) continue;
-        if (g.frightened || powered) prey.push([g.r, g.c]);
-        else threats.push([g.r, g.c]);
+        if (!this.touchable(g)) continue;
+        if (powered) prey.push([g.r, g.c]);
+        else if (!g.frightened) threats.push([g.r, g.c]);
       }
       for (const o of this.players) {
         if (o === p || !o.alive) continue;
-        if (o.power > p.power) threats.push([o.r, o.c]);
+        if (o.power > 0 && p.power === 0) threats.push([o.r, o.c]);
         else if (powered && o.power === 0) prey.push([o.r, o.c]);
       }
 
@@ -527,9 +583,8 @@
     }
 
     // Players on the same tile, or two that swapped tiles head-on, meet: a
-    // powered one eats an unpowered one, the one with more power left wins
-    // between two powered ones, and otherwise both bounce back, away from
-    // each other, even one that was standing still.
+    // big (powered) one eats a small one, and two of the same size both
+    // bounce back, away from each other, even one that was standing still.
     resolvePlayers() {
       for (let pass = 0; pass < MAX_PLAYERS; pass++) {
         let bounced = false;
@@ -541,8 +596,9 @@
             const swapped = a.r === b.prevR && a.c === b.prevC && b.r === a.prevR && b.c === a.prevC &&
               (a.moved || b.moved);
             if (!same && !swapped) continue;
-            if (a.power > b.power) this.eatPlayer(a, b);
-            else if (b.power > a.power) this.eatPlayer(b, a);
+            const bigA = a.power > 0, bigB = b.power > 0;
+            if (bigA && !bigB) this.eatPlayer(a, b);
+            else if (bigB && !bigA) this.eatPlayer(b, a);
             else {
               const pushA = a.moved ? reverse(a.dir) : b.dir;
               const pushB = b.moved ? reverse(b.dir) : a.dir;
@@ -578,6 +634,7 @@
     bounce(p, d) {
       p.dir = d;
       p.want = d;
+      p.bumped = BUMP_STEPS;
       if (d) p.face = d;
     }
 
@@ -604,7 +661,6 @@
           this.events.push("fruit");
         } else if (cell === POWER) {
           this.map[p.r][p.c] = EMPTY;
-          this.pellet = false;
           p.score += POWER_POINTS;
           p.power = POWER_STEPS;
           p.chain = 0;
@@ -617,24 +673,6 @@
           this.events.push("power");
         }
       }
-    }
-
-    // Stages without power pellets get one at a random free spot.
-    dropPellet(powered) {
-      if (this.stage.hasPower || this.pellet) return;
-      if (powered) {
-        this.pelletIn = NEXT_PELLET_STEPS;
-        return;
-      }
-      if (--this.pelletIn > 0) return;
-      const busy = (r, c) => this.players.some((p) => p.alive && Math.abs(p.r - r) + Math.abs(p.c - c) <= 2) ||
-        this.ghosts.some((g) => g.state !== PEN && g.r === r && g.c === c);
-      const free = this.stage.pelletTiles.filter(([r, c]) => this.map[r][c] === EMPTY && !busy(r, c));
-      if (!free.length) return;
-      const [r, c] = free[randInt(free.length)];
-      this.map[r][c] = POWER;
-      this.pellet = true;
-      this.events.push("pellet");
     }
 
     moveGhosts() {
@@ -716,18 +754,28 @@
       g.dir = TIE_ORDER.find((d) => this.playerOpen(g.r + DR[d], g.c + DC[d])) || 1;
     }
 
+    // A ghost players can run into: one out of the pen, or one waiting at a
+    // spawn in the open, except for a moment after it was eaten.
+    touchable(g) {
+      if (g.state !== PEN) return true;
+      return !this.stage.gate && this.roundStep >= g.safeUntil;
+    }
+
     collideGhosts() {
       for (const p of this.players) {
         if (!p.alive) continue;
         for (const g of this.ghosts) {
-          if (g.state === PEN || g.r !== p.r || g.c !== p.c) continue;
-          if (g.frightened || p.power > 0) {
+          if (!this.touchable(g) || g.r !== p.r || g.c !== p.c) continue;
+          // A small player and a blue ghost pass through each other.
+          if (p.power === 0 && g.frightened) continue;
+          if (p.power > 0) {
             p.score += GHOST_POINTS << Math.min(p.chain, 3);
             p.chain++;
             g.frightened = false;
             g.state = PEN;
             [g.r, g.c] = this.spawnTile(g);
-            g.releaseStep = this.roundStep + 8;
+            g.releaseStep = this.roundStep + GHOST_WAIT_STEPS;
+            g.safeUntil = this.roundStep + GHOST_WAIT_STEPS;
             this.events.push("ghost");
             continue;
           }
@@ -789,12 +837,21 @@
     }
   }
 
+  // What the title screen needs to draw a stage before the game starts.
+  function stageView(stage) {
+    return {
+      name: stage.name, rows: stage.rows, cols: stage.cols,
+      maze: stage.cells.map((row) => row.map((cell) => CELL_CHARS[cell]).join("")).join(""),
+      starts: stage.starts, faces: stage.faces,
+    };
+  }
+
   return {
     MAZE, ROWS: DEFAULT_STAGE.rows, COLS: DEFAULT_STAGE.cols,
     EMPTY, WALL, DOT, POWER, GATE, FRUIT, CELL_CODES,
-    STEP_MS, GHOST_STEP_MS, MAX_PLAYERS, SOLO_LIVES, POWER_STEPS, FLASH_STEPS,
+    STEP_MS, PLAYER_STEP_MS, GHOST_STEP_MS, READY_STEPS, MAX_PLAYERS, SOLO_LIVES, POWER_STEPS, FLASH_STEPS,
     CORNERS: DEFAULT_STAGE.starts, START_FACE: DEFAULT_STAGE.faces, DR, DC,
-    DEFAULT_STAGE, parseStage, boardSize, wrap,
+    DEFAULT_STAGE, parseStage, stageView, boardSize, wrap,
     Match,
   };
 });

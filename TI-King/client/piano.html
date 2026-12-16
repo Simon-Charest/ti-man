@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano</title>
+<style>
+  :root {
+    --voice1: #E6CE80;  /* TI light yellow */
+    --voice2: #5EDCFF;  /* TI cyan */
+    --voice3: #C95BBA;  /* TI magenta */
+    --live: #5ECE5B;    /* TI light green */
+    --panel: #15151f;
+    --line: #2c2c3c;
+  }
+  html, body {
+    margin: 0;
+    background: #000;
+    color: #fff;
+    font: 14px Consolas, "Courier New", monospace;
+  }
+  main {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 16px 20px 24px;
+    display: grid;
+    gap: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    letter-spacing: 2px;
+    color: var(--voice1);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  button {
+    font: inherit;
+    color: #fff;
+    background: #5455ED;
+    border: 0;
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #7D76FC;
+  }
+  button:disabled {
+    background: #333;
+    color: #888;
+    cursor: default;
+  }
+  label {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    cursor: pointer;
+    color: #CCCCCC;
+  }
+  #speed {
+    width: 64px;
+    font: inherit;
+    color: #fff;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 4px 6px;
+  }
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 170px; /* One row (15px x 1.35) shorter, so the page fits. */
+    resize: vertical;
+    background: var(--panel);
+    color: #fff;
+    border: 1px solid var(--line);
+    padding: 10px;
+    font: 15px/1.35 Consolas, "Courier New", monospace;
+    white-space: pre;
+    tab-size: 4;
+  }
+  textarea:focus {
+    outline: 1px solid #5455ED;
+  }
+  #info {
+    color: #CCCCCC;
+  }
+  /* No warnings: no empty line between the tune box and the progress bar. */
+  #info:empty {
+    display: none;
+  }
+  #info ul {
+    margin: 0;
+    padding-left: 20px;
+    line-height: 1.6;
+  }
+  #info .error {
+    color: #FC5554;
+  }
+  #info .warn {
+    color: #D4C154;
+  }
+  #info .ok {
+    color: var(--live);
+  }
+  #progress {
+    height: 6px;
+    background: var(--line);
+  }
+  #progress div {
+    height: 100%;
+    width: 0;
+    background: var(--voice1);
+  }
+  .legend span {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin-right: 14px;
+    color: #CCCCCC;
+  }
+  .legend i {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+  }
+
+  /* The keyboard: white keys side by side, black keys laid over them. */
+  #piano {
+    position: relative;
+    height: 190px;
+    display: flex;
+    user-select: none;
+    touch-action: none;
+    border-top: 4px solid #5455ED;
+  }
+  .key {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    cursor: pointer;
+    text-align: center;
+  }
+  .white {
+    flex: 1 1 0;
+    min-width: 0;
+    background: #f4f4f4;
+    color: #333;
+    border: 1px solid #222;
+    border-top: 0;
+    padding-bottom: 6px;
+    font-size: 11px;
+  }
+  .white.c {
+    color: #000;
+    font-weight: bold;
+  }
+  .white.middle {
+    box-shadow: inset 0 -4px 0 #5455ED;
+  }
+  .black {
+    position: absolute;
+    top: 0;
+    height: 62%;
+    transform: translateX(-50%);
+    background: #111;
+    color: #bbb;
+    border: 1px solid #000;
+    border-top: 0;
+    padding-bottom: 5px;
+    font-size: 9px;
+    line-height: 1.1;
+    z-index: 1;
+  }
+  .key.v0 { background: var(--voice1); color: #000; }
+  .key.v1 { background: var(--voice2); color: #000; }
+  .key.v2 { background: var(--voice3); color: #000; }
+  .key.live { background: var(--live); color: #000; }
+  #help {
+    margin: 0;
+    padding-left: 20px;
+    color: #999;
+    line-height: 1.8;
+  }
+  kbd {
+    background: #222;
+    border: 1px solid #444;
+    padding: 0 4px;
+    color: #ddd;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Piano</h1>
+
+  <div class="row">
+    <button id="play" type="button">Play</button>
+    <button id="stop" type="button" disabled>Stop</button>
+    <label><input id="loop" type="checkbox"> Loop</label>
+    <label>Speed <input id="speed" type="number" value="1" min="0.05" max="4" step="0.05" title="1 is normal, 0.25 a quarter of the speed, 2 twice as fast"></label>
+    <button id="reload" type="button">Reload music.txt</button>
+    <button id="download" type="button">Download music.txt</button>
+  </div>
+
+  <textarea id="tune" spellcheck="false" aria-label="Tune"></textarea>
+  <div id="info"></div>
+  <div id="progress"><div></div></div>
+
+  <div class="row legend">
+    <span><i style="background: var(--voice1)"></i>Voice 1</span>
+    <span><i style="background: var(--voice2)"></i>Voice 2</span>
+    <span><i style="background: var(--voice3)"></i>Voice 3</span>
+    <span><i style="background: var(--live)"></i>Played by hand</span>
+    <span id="octave"></span>
+  </div>
+
+  <div id="piano" aria-label="Piano"></div>
+
+  <ul id="help">
+    <li><kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> <kbd>;</kbd> are C D E F G A B C D E.</li>
+    <li><kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd> <kbd>Y</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>P</kbd> are the black keys.</li>
+    <li><kbd>Z</kbd> and <kbd>X</kbd> move an octave down and up.</li>
+    <li><kbd>Space</kbd> plays or stops the tune.</li>
+  </ul>
+</main>
+
+<script src="/shared/music.js"></script>
+<script>
+"use strict";
+
+(() => {
+  const M = window.TIKingMusic;
+  const DRAFT_KEY = "ti-king-piano-draft";
+  const LIVE_VOLUME = 0.1;
+
+  const els = {
+    tune: document.getElementById("tune"),
+    info: document.getElementById("info"),
+    play: document.getElementById("play"),
+    stop: document.getElementById("stop"),
+    loop: document.getElementById("loop"),
+    speed: document.getElementById("speed"),
+    reload: document.getElementById("reload"),
+    download: document.getElementById("download"),
+    piano: document.getElementById("piano"),
+    bar: document.querySelector("#progress div"),
+    octave: document.getElementById("octave"),
+  };
+
+  // --- Sound ---
+
+  let ctx = null;
+  function audio() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+
+  // --- The keyboard ---
+
+  let low = 36, high = 96;              // C2 to C7, wider if the tune needs it.
+  const keys = new Map();               // midi -> element
+
+  function buildPiano() {
+    els.piano.textContent = "";
+    keys.clear();
+    const whites = [];
+    for (let m = low; m <= high; m++) if (!M.nameOf(m).includes("#")) whites.push(m);
+    const width = 100 / whites.length;
+    for (let m = low; m <= high; m++) {
+      const name = M.nameOf(m);
+      const key = document.createElement("div");
+      key.dataset.midi = m;
+      if (name.includes("#")) {
+        key.className = "key black";
+        const below = whites.filter((w) => w < m).length;
+        key.style.left = (below * width) + "%";
+        key.style.width = (width * 0.62) + "%";
+        key.innerHTML = name.slice(0, 2) + "<br>" + name.slice(2);
+      } else {
+        key.className = "key white" + (name[0] === "C" ? " c" : "") + (m === 60 ? " middle" : "");
+        key.textContent = name;
+      }
+      key.title = name + " (" + M.frequency(m).toFixed(1) + " Hz)";
+      els.piano.appendChild(key);
+      keys.set(m, key);
+    }
+  }
+
+  // Keys lit by the tune (by voice) and by hand.
+  let tuneLit = new Map();              // midi -> voice
+  const handLit = new Set();
+  function paint() {
+    for (const [m, key] of keys) {
+      const v = tuneLit.get(m);
+      key.classList.toggle("live", handLit.has(m));
+      for (let i = 0; i < 3; i++) key.classList.toggle("v" + i, !handLit.has(m) && v === i);
+    }
+  }
+
+  // --- Reading the tune ---
+
+  let score = null;
+  function read() {
+    const text = els.tune.value;
+    try {
+      score = M.parseScore(text);
+    } catch (e) {
+      score = null;
+      els.info.innerHTML = '<span class="error">Cannot play this: ' + escape(e.message) + "</span>";
+      els.play.disabled = true;
+      return;
+    }
+    els.play.disabled = false;
+    const notes = score.voices.flat().filter((n) => n.midi).map((n) => n.midi);
+    // Only warnings show, a bullet each.
+    const lines = score.warnings.map((w) => '<li class="warn">' + escape(w) + "</li>");
+    els.info.innerHTML = lines.length ? "<ul>" + lines.join("") + "</ul>" : "";
+    // Widen the keyboard to the tune's notes.
+    if (notes.length) {
+      const lo = Math.min(36, Math.floor(Math.min(...notes) / 12) * 12);
+      const hi = Math.max(96, Math.ceil((Math.max(...notes) + 1) / 12) * 12);
+      if (lo !== low || hi !== high) {
+        low = lo; high = hi;
+        buildPiano();
+        paint();
+      }
+    }
+  }
+
+  function escape(s) {
+    return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+
+  // --- Playing the tune ---
+
+  let source = null, startAt = 0, timeline = null, lengthMs = 0, playSpeed = 1;
+
+  // The Speed box: 1 is normal, 0.25 a quarter of the speed, 2 twice as fast.
+  function speed() {
+    const v = Number(els.speed.value);
+    return Number.isFinite(v) && v > 0 ? Math.min(4, Math.max(0.05, v)) : 1;
+  }
+
+  // Where the tune is, from 0 to 1, while it plays.
+  function position() {
+    if (!source || !ctx || lengthMs <= 0) return 0;
+    const t = (ctx.currentTime - startAt) * 1000;
+    return source.loop ? (((t % lengthMs) + lengthMs) % lengthMs) / lengthMs : Math.min(1, Math.max(0, t / lengthMs));
+  }
+
+  function play(from = 0) {
+    read();
+    if (!score) return;
+    stop();
+    const ac = audio();
+    playSpeed = speed();
+    const samples = M.render(M.toVoices(score), ac.sampleRate, playSpeed);
+    const buffer = ac.createBuffer(1, samples.length, ac.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    source = ac.createBufferSource();
+    source.buffer = buffer;
+    source.loop = els.loop.checked;
+    source.connect(ac.destination);
+    lengthMs = samples.length / ac.sampleRate * 1000;
+    // Starting part-way in: as if it had started that long ago.
+    const offset = Math.min(0.999, Math.max(0, from)) * lengthMs / 1000;
+    source.start(ac.currentTime + 0.05, offset);
+    startAt = ac.currentTime + 0.05 - offset;
+    source.onended = () => { if (!source || !source.loop) stop(); };
+    // When each note of each voice starts and ends, for the keys.
+    timeline = score.voices.map((voice) => {
+      let t = 0;
+      return voice.map((n) => {
+        const note = { midi: n.midi, start: t, end: t + n.ticks * M.TICK_MS / playSpeed };
+        t = note.end;
+        return note;
+      });
+    });
+    els.stop.disabled = false;
+  }
+
+  function stop() {
+    if (source) {
+      const s = source;
+      source = null;
+      try { s.stop(); } catch (e) { /* already ended */ }
+    }
+    timeline = null;
+    tuneLit = new Map();
+    els.bar.style.width = "0";
+    els.stop.disabled = true;
+    paint();
+  }
+
+  els.loop.addEventListener("change", () => { if (source) source.loop = els.loop.checked; });
+  // A new speed while playing carries on from the same place in the tune.
+  els.speed.addEventListener("change", () => {
+    if (els.speed.value !== "" && speed() !== Number(els.speed.value)) els.speed.value = speed();
+    read();
+    if (source && speed() !== playSpeed) play(position());
+  });
+
+  function frame() {
+    if (source && timeline && ctx) {
+      let t = (ctx.currentTime - startAt) * 1000;
+      if (source.loop && lengthMs > 0) t = ((t % lengthMs) + lengthMs) % lengthMs;
+      const lit = new Map();
+      timeline.forEach((voice, v) => {
+        const note = voice.find((n) => n.midi && t >= n.start && t < n.end);
+        if (note && !lit.has(note.midi)) lit.set(note.midi, v);
+      });
+      tuneLit = lit;
+      els.bar.style.width = Math.min(100, Math.max(0, t / lengthMs * 100)) + "%";
+      paint();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // --- Playing by hand ---
+
+  const held = new Map();               // midi -> { osc, gain }
+  function noteOn(midi) {
+    if (held.has(midi)) return;
+    const ac = audio();
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = "square";
+    osc.frequency.value = M.CLOCK / M.divider(midi); // The TI's own pitch for that note.
+    gain.gain.setValueAtTime(0, ac.currentTime);
+    gain.gain.linearRampToValueAtTime(LIVE_VOLUME, ac.currentTime + 0.005);
+    osc.connect(gain).connect(ac.destination);
+    osc.start();
+    held.set(midi, { osc, gain });
+    handLit.add(midi);
+    paint();
+    writeNote(M.nameOf(midi)); // Every note played by hand goes into the tune box.
+  }
+
+  function noteOff(midi) {
+    const h = held.get(midi);
+    if (!h) return;
+    held.delete(midi);
+    const t = ctx.currentTime;
+    h.gain.gain.cancelScheduledValues(t);
+    h.gain.gain.setValueAtTime(h.gain.gain.value, t);
+    h.gain.gain.linearRampToValueAtTime(0, t + 0.02);
+    h.osc.stop(t + 0.03);
+    handLit.delete(midi);
+    paint();
+  }
+
+  // Adds a note where the cursor is in the tune box, as plain notes.
+  function writeNote(name) {
+    const box = els.tune;
+    const start = box.selectionStart, end = box.selectionEnd;
+    const before = box.value.slice(0, start);
+    const word = (before && !/\s$/.test(before) ? " " : "") + name + " ";
+    box.setRangeText(word, start, end, "end");
+    saveDraft();
+    read();
+  }
+
+  // Mouse and touch: press a key, slide across keys.
+  let pointerNote = null;
+  function keyAt(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    return el && el.closest ? el.closest(".key") : null;
+  }
+  els.piano.addEventListener("pointerdown", (e) => {
+    const key = keyAt(e);
+    if (!key) return;
+    e.preventDefault();
+    els.piano.setPointerCapture(e.pointerId);
+    pointerNote = Number(key.dataset.midi);
+    noteOn(pointerNote);
+  });
+  els.piano.addEventListener("pointermove", (e) => {
+    if (pointerNote === null) return;
+    const key = keyAt(e);
+    const m = key ? Number(key.dataset.midi) : null;
+    if (m === pointerNote) return;
+    noteOff(pointerNote);
+    pointerNote = m;
+    if (m !== null) noteOn(m);
+  });
+  const release = () => {
+    if (pointerNote !== null) noteOff(pointerNote);
+    pointerNote = null;
+  };
+  els.piano.addEventListener("pointerup", release);
+  els.piano.addEventListener("pointercancel", release);
+
+  // The computer keyboard: two rows like a piano, from C of the chosen octave.
+  const KEY_STEPS = {
+    KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7,
+    KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16,
+  };
+  let octave = 4;
+  const pressed = new Map();            // key code -> midi
+  function showOctave() {
+    els.octave.textContent = "Keyboard: " + M.nameOf(12 * (octave + 1)) + " to " + M.nameOf(12 * (octave + 1) + 16);
+  }
+  window.addEventListener("keydown", (e) => {
+    if (document.activeElement === els.tune || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (!e.repeat) (source ? stop() : play());
+      return;
+    }
+    if (e.code === "KeyZ" || e.code === "KeyX") {
+      octave = Math.min(7, Math.max(1, octave + (e.code === "KeyX" ? 1 : -1)));
+      showOctave();
+      return;
+    }
+    if (!(e.code in KEY_STEPS) || e.repeat || pressed.has(e.code)) return;
+    e.preventDefault();
+    const midi = 12 * (octave + 1) + KEY_STEPS[e.code];
+    pressed.set(e.code, midi);
+    noteOn(midi);
+  });
+  window.addEventListener("keyup", (e) => {
+    const midi = pressed.get(e.code);
+    if (midi === undefined) return;
+    pressed.delete(e.code);
+    noteOff(midi);
+  });
+  window.addEventListener("blur", () => {
+    for (const midi of pressed.values()) noteOff(midi);
+    pressed.clear();
+    release();
+  });
+
+  // --- The tune box ---
+
+  function saveDraft() {
+    try { localStorage.setItem(DRAFT_KEY, els.tune.value); } catch (e) { /* no storage */ }
+  }
+
+  async function loadFile() {
+    try {
+      const res = await fetch("/shared/music.txt", { cache: "no-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      els.tune.value = await res.text();
+    } catch (e) {
+      els.tune.value = "64 ms\n\ne|0--2--4--5--7-----|\nB|-------------------|\nG|-------------------|\nD|-------------------|\nA|-------------------|\nE|-------------------|\n";
+      els.info.innerHTML = '<span class="warn">shared/music.txt could not be read (' + escape(e.message) + ").</span>";
+    }
+    saveDraft();
+    read();
+  }
+
+  let readTimer = 0;
+  els.tune.addEventListener("input", () => {
+    saveDraft();
+    clearTimeout(readTimer);
+    readTimer = setTimeout(read, 200);
+  });
+  els.play.addEventListener("click", () => play());
+  els.stop.addEventListener("click", stop);
+  els.reload.addEventListener("click", () => {
+    if (els.tune.value && !confirm("Replace the tune box with shared/music.txt from the server?")) return;
+    stop();
+    loadFile();
+  });
+  els.download.addEventListener("click", () => {
+    const blob = new Blob([els.tune.value], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "music.txt";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  buildPiano();
+  showOctave();
+  let draft = null;
+  try { draft = localStorage.getItem(DRAFT_KEY); } catch (e) { /* no storage */ }
+  if (draft) {
+    els.tune.value = draft;
+    read();
+  } else {
+    loadFile();
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { acceptWebSocket } = require("./websocket");
-const { Match, STEP_MS, MAX_PLAYERS, DEFAULT_STAGE, parseStage, boardSize } = require("../shared/game");
+const { Match, STEP_MS, MAX_PLAYERS, DEFAULT_STAGE, parseStage, stageView, boardSize } = require("../shared/game");
 
 const PORT = Number(process.env.PORT) || 9940;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -50,7 +50,8 @@ function loadStages() {
   }
   (Array.isArray(list) ? list : []).forEach((stage, i) => {
     try {
-      stages.push(parseStage(stage && stage.tiles, "pyman " + (i + 1)));
+      // Each stage is its rows (older files wrapped them in { tiles }).
+      stages.push(parseStage(Array.isArray(stage) ? stage : stage && stage.tiles, "pyman " + (i + 1)));
     } catch (e) {
       console.error("TI-King: skipping stage " + (i + 1) + ": " + e.message);
     }
@@ -59,7 +60,54 @@ function loadStages() {
 }
 
 const STAGES = loadStages();
+
+// --- High score: one for the whole server, kept in data/high_score.txt ---
+// (TI_KING_DATA moves the folder: the installed service keeps it in
+// /var/lib/ti-king, so that deploys do not wipe it.)
+
+const DATA_DIR = process.env.TI_KING_DATA || path.join(ROOT, "data");
+const HIGH_SCORE_FILE = path.join(DATA_DIR, "high_score.txt");
+let highScore = loadHighScore();
+let highScoreTimer = null;
+
+function loadHighScore() {
+  try {
+    const n = parseInt(fs.readFileSync(HIGH_SCORE_FILE, "utf8").trim(), 10);
+    return Number.isSafeInteger(n) && n > 0 ? n : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveHighScore() {
+  clearTimeout(highScoreTimer);
+  highScoreTimer = null;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = HIGH_SCORE_FILE + ".tmp";
+    fs.writeFileSync(tmp, highScore + "\n");
+    fs.renameSync(tmp, HIGH_SCORE_FILE);
+  } catch (e) {
+    console.error("TI-King: could not write " + HIGH_SCORE_FILE + " (" + e.message + ")");
+  }
+}
+
+// A player beat it: written a moment later, not on every step.
+function raiseHighScore(score) {
+  if (score <= highScore) return;
+  highScore = score;
+  if (!highScoreTimer) highScoreTimer = setTimeout(saveHighScore, 2000);
+}
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    if (highScoreTimer) saveHighScore();
+    process.exit(0);
+  });
+}
 const BOARD = boardSize(STAGES);
+const STAGE_VIEWS = STAGES.map(stageView);
+const randomStage = () => Math.floor(Math.random() * STAGES.length);
 
 // --- Static files: a fixed list, nothing else is served ---
 
@@ -68,6 +116,9 @@ const FILES = {
   "/index.html": ["client/index.html", "text/html; charset=utf-8"],
   "/client.js": ["client/client.js", "text/javascript; charset=utf-8"],
   "/shared/game.js": ["shared/game.js", "text/javascript; charset=utf-8"],
+  "/piano.html": ["client/piano.html", "text/html; charset=utf-8"],
+  "/shared/music.js": ["shared/music.js", "text/javascript; charset=utf-8"],
+  "/shared/music.txt": ["shared/music.txt", "text/plain; charset=utf-8"],
 };
 
 function serveStatic(req, res) {
@@ -122,11 +173,13 @@ class Room {
     this.clients = new Map(); // id -> { id, conn, connected, dropTimer }
     this.slots = new Array(MAX_PLAYERS).fill(null); // { client: id, dev }
     this.cpuSlot = -1; // The computer's slot in a one-player game.
+    this.tally = [];   // Wins and scores kept when a game is stopped with Esc.
     this.queue = []; // { client: id, dev }, asked during a game, in order
     this.match = null;
     this.loop = null;
     this.lastState = null;
     this.lastKing = -1;
+    this.nextStage = randomStage(); // The next game's first stage, shown on the title screen.
   }
 
   get playing() {
@@ -186,6 +239,9 @@ class Room {
         break;
       case "start":
         this.start(client);
+        break;
+      case "quit":
+        this.quit(client);
         break;
       case "dir":
         if (this.match && this.owns(client, msg.slot) && Number.isInteger(msg.d)) {
@@ -292,17 +348,48 @@ class Room {
       cpu.push(this.cpuSlot);
       slots.push(this.cpuSlot);
     }
-    this.match = new Match(slots, STAGES, cpu);
+    this.match = new Match(slots, STAGES, cpu, this.nextStage);
+    // Back from a game stopped with Esc: the same players keep their scores.
+    for (const p of this.match.players) {
+      const kept = this.tally[p.slot];
+      const s = this.slots[p.slot];
+      if (!kept) continue;
+      if (p.cpu ? kept.cpu : s && kept.client === s.client && kept.dev === s.dev) {
+        p.wins = kept.wins;
+        p.score = kept.score;
+      }
+    }
+    this.tally = [];
     this.match.beforeRound = () => this.seatQueueInGame();
     this.lastState = null;
     this.sendRoom();
     this.loop = setInterval(() => this.step(), STEP_MS);
   }
 
+  // Esc from a player: everyone goes back to the title screen, and the
+  // wins and scores so far carry over to the next game.
+  quit(client) {
+    const match = this.match;
+    if (!match || !this.slots.some((s) => s && s.client === client.id)) return;
+    this.tally = [];
+    for (const p of match.players) {
+      const s = this.slots[p.slot];
+      if (p.cpu) this.tally[p.slot] = { cpu: true, wins: p.wins, score: p.score };
+      else if (s && !p.gone) this.tally[p.slot] = { client: s.client, dev: s.dev, wins: p.wins, score: p.score };
+    }
+    this.lastKing = match.solo ? -1 : match.leader;
+    this.stop();
+    this.seatQueue();
+    this.sendRoom();
+  }
+
   step() {
     const match = this.match;
     match.update();
-    this.lastState = JSON.stringify(match.snapshot());
+    for (const p of match.players) if (!p.cpu) raiseHighScore(p.score);
+    const snap = match.snapshot();
+    snap.highScore = highScore;
+    this.lastState = JSON.stringify(snap);
     this.broadcast(this.lastState);
     if (match.phase === "end") {
       this.lastKing = match.solo ? -1 : match.leader;
@@ -317,6 +404,7 @@ class Room {
     this.loop = null;
     this.match = null;
     this.cpuSlot = -1;
+    this.nextStage = randomStage();
   }
 
   // --- Messages to the browsers ---
@@ -340,6 +428,8 @@ class Room {
         code: this.code,
         playing: this.playing,
         lastKing: this.lastKing,
+        highScore,
+        stage: STAGE_VIEWS[this.nextStage],
         open: this.open,
         watchers,
         queued: this.queue.filter((q) => q.client === client.id).map((q) => q.dev),
@@ -348,7 +438,12 @@ class Room {
           if (!s) return i === this.cpuSlot ? { taken: true, cpu: true } : { taken: false };
           const owner = this.clients.get(s.client);
           const mine = s.client === client.id;
-          return { taken: true, mine, dev: mine ? s.dev : null, online: Boolean(owner && owner.connected) };
+          const kept = this.tally[i];
+          const same = kept && kept.client === s.client && kept.dev === s.dev;
+          return {
+            taken: true, mine, dev: mine ? s.dev : null, online: Boolean(owner && owner.connected),
+            wins: same ? kept.wins : 0, score: same ? kept.score : 0,
+          };
         }),
       });
     }

@@ -6,9 +6,12 @@
 const assert = require("assert");
 const { spawn } = require("child_process");
 const path = require("path");
+const os = require("os");
+const fs = require("fs");
 const G = require("../shared/game");
+const music = require("../shared/music");
 const STAGE_LIST = require("../shared/stages.json");
-const STAGES = [G.DEFAULT_STAGE, ...STAGE_LIST.map((st, i) => G.parseStage(st.tiles, "pyman " + (i + 1)))];
+const STAGES = [G.DEFAULT_STAGE, ...STAGE_LIST.map((st, i) => G.parseStage(Array.isArray(st) ? st : st.tiles, "pyman " + (i + 1)))];
 
 let failures = 0;
 async function test(name, fn) {
@@ -25,10 +28,14 @@ const open = (ch) => ch !== "#" && ch !== "-";
 const at = (r, c) => (r < 0 || r >= G.ROWS ? "#" : G.MAZE[r][(c + G.COLS) % G.COLS]);
 const inPen = (r, c) => G.MAZE[r][c] === "G";
 
+const TEST_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "ti-king-test-"));
+process.on("exit", () => fs.rmSync(TEST_DATA, { recursive: true, force: true }));
+
 function startServer() {
   const port = 39000 + Math.floor(Math.random() * 1000);
   const server = spawn(process.execPath, [path.join(__dirname, "..", "server", "server.js")], {
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1" },
+    // A folder of its own for the high score, never the real one.
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", TI_KING_DATA: TEST_DATA },
     stdio: ["ignore", "pipe", "inherit"],
   });
   return new Promise((resolve) => server.stdout.once("data", () => resolve({ port, server })));
@@ -105,7 +112,7 @@ function connectTo(port) {
     for (const st of STAGES) {
       assert.strictEqual(st.starts.length, 4, st.name);
       assert.ok(st.spawns.length >= 1, st.name);
-      assert.ok(st.hasPower || st.pelletTiles.length > 0, st.name + " has nowhere for a power pellet");
+      assert.ok(st.floor.length > 20, st.name + " has little floor for dots");
     }
     assert.deepStrictEqual(G.boardSize(STAGES), { rows: 22, cols: 29 });
   });
@@ -183,7 +190,7 @@ function connectTo(port) {
     assert.strictEqual(m.phase, "end", "ends once one player is left");
   });
 
-  await test("a powered player eats an unpowered one; equal ones bounce", () => {
+  await test("a big player eats a small one; same sizes bounce", () => {
     const m = new G.Match([0, 1]);
     m.phase = "playing";
     const [a, b] = m.players;
@@ -194,7 +201,14 @@ function connectTo(port) {
     assert.ok(a.alive && b.alive);
     assert.deepStrictEqual([a.c, b.c], [5, 7]);
     assert.ok(m.events.includes("bump"));
-    a.power = 20;
+    // Two big ones bounce too, whoever has more power left.
+    a.power = 30; b.power = 10;
+    a.dir = a.want = 2; b.dir = b.want = 4;
+    m.update();
+    assert.ok(a.alive && b.alive, "two big players bounce");
+    assert.deepStrictEqual([a.c, b.c], [5, 7]);
+    assert.ok(m.events.includes("bump"));
+    a.power = 20; b.power = 0;
     a.dir = a.want = 2; b.dir = b.want = 4;
     m.update();
     assert.ok(a.alive && !b.alive);
@@ -202,6 +216,68 @@ function connectTo(port) {
     assert.strictEqual(m.phase, "round");
     assert.strictEqual(m.winner, 0);
     assert.strictEqual(a.wins, 1);
+  });
+
+  await test("every stage closes its ghost pen to players with gates", () => {
+    for (const stage of STAGES) {
+      assert.ok(stage.gate, stage.name + ": no gate");
+      assert.strictEqual(stage.cells[stage.gate[0]][stage.gate[1]], G.GATE);
+      assert.ok(stage.gate[0] < stage.spawns[0][0], stage.name + ": the way out is above the spawn");
+      // Walk from player 1's start: the spawn is never reached.
+      const seen = new Set([stage.starts[0].join()]);
+      const queue = [stage.starts[0]];
+      while (queue.length) {
+        const [r, c] = queue.shift();
+        for (let d = 1; d <= 4; d++) {
+          const nr = G.wrap(r + G.DR[d], stage.rows), nc = G.wrap(c + G.DC[d], stage.cols);
+          const cell = stage.cells[nr][nc];
+          if (cell === G.WALL || cell === G.GATE || seen.has(nr + "," + nc)) continue;
+          seen.add(nr + "," + nc);
+          queue.push([nr, nc]);
+        }
+      }
+      for (const spawn of stage.spawns) assert.ok(!seen.has(spawn.join()), stage.name + ": a player can reach the pen");
+    }
+  });
+
+  await test("ghosts leave a pyman pen through its gate", () => {
+    const m = new G.Match([0, 1], [STAGES[1]]);
+    for (let i = 0; i < 400 && !m.ghosts.some((g) => g.state === 2); i++) m.update();
+    assert.ok(m.ghosts.some((g) => g.state === 2), "no ghost got out");
+  });
+
+  await test("a bounced player ignores its controls until the bounce ends", () => {
+    const m = new G.Match([0, 1]);
+    m.phase = "playing";
+    m.ghostLimit = 0;
+    const [a, b] = m.players;
+    a.r = 4; a.c = 5; b.r = 4; b.c = 7;
+    a.dir = a.want = 2; b.dir = b.want = 4;
+    m.update(); // They meet and bounce apart.
+    assert.ok(m.events.includes("bump"));
+    m.setWant(0, 2); // Straight back in: ignored.
+    assert.strictEqual(a.want, 4);
+    m.update();
+    assert.strictEqual(a.dir, 4, "still bouncing away");
+    for (let i = 0; i < 3; i++) m.update();
+    m.setWant(0, 2);
+    assert.strictEqual(a.want, 2, "controls are back after the bounce");
+  });
+
+  await test("a small player and a blue ghost pass through each other", () => {
+    const m = new G.Match([0, 1]);
+    m.phase = "playing";
+    const [big, small] = m.players;
+    big.power = 10;
+    const g = m.ghosts[0];
+    g.state = 2; // Out of the pen.
+    g.frightened = true;
+    g.r = small.r; g.c = small.c;
+    m.collideGhosts();
+    assert.ok(small.alive && g.frightened && small.score === 0, "neither eats the other");
+    g.r = big.r; g.c = big.c;
+    m.collideGhosts();
+    assert.ok(big.alive && !g.frightened && big.score > 0, "the big player eats it");
   });
 
   await test("a player standing still bounces away too", () => {
@@ -230,17 +306,66 @@ function connectTo(port) {
     assert.deepStrictEqual([p.r, p.c], [stage.rows - 1, 3]);
   });
 
-  await test("stages without power pellets get one at a random free spot", () => {
-    const stage = STAGES[1];
-    assert.ok(!stage.hasPower);
-    const m = new G.Match([0, 1], [stage]);
-    m.phase = "playing";
-    m.ghostLimit = 0;
-    for (let i = 0; i < 60 && !m.pellet; i++) m.update();
-    assert.ok(m.pellet, "a pellet appeared");
-    const tiles = m.map.flatMap((row, r) => row.map((cell, c) => (cell === G.POWER ? [r, c] : null))).filter(Boolean);
-    assert.strictEqual(tiles.length, 1);
-    assert.ok(stage.pelletTiles.some(([r, c]) => r === tiles[0][0] && c === tiles[0][1]));
+  await test("dots come in random strings, batch after batch, with a power pellet", () => {
+    const count = (m, cell) => m.map.reduce((n, row) => n + row.filter((x) => x === cell).length, 0);
+    for (const stage of STAGES) {
+      const m = new G.Match([0, 1], [stage]);
+      const floor = new Set(stage.floor.map((t) => t.join()));
+      m.map.forEach((row, r) => row.forEach((cell, c) => {
+        if (cell === G.DOT || cell === G.POWER) assert.ok(floor.has(r + "," + c), stage.name + ": a dot off the floor");
+      }));
+      assert.ok(count(m, G.DOT) >= 3, stage.name + ": too few dots");
+      assert.strictEqual(count(m, G.POWER), 1, stage.name + ": one power pellet");
+      assert.strictEqual(m.dotsLeft, count(m, G.DOT));
+      // Eat the whole batch: a new one pops up.
+      m.phase = "playing";
+      m.ghostLimit = 0;
+      m.map.forEach((row) => row.forEach((cell, c) => { if (cell === G.DOT) row[c] = G.EMPTY; }));
+      m.dotsLeft = 0;
+      m.update();
+      assert.ok(m.dotsLeft > 0 && count(m, G.DOT) === m.dotsLeft, stage.name + ": no new batch");
+      assert.strictEqual(count(m, G.POWER), 1, stage.name + ": the uneaten pellet stays, no second one");
+      assert.ok(m.events.includes("pellet"));
+    }
+    const a = new G.Match([0, 1], [STAGES[0]]).map.join("/"), b = new G.Match([0, 1], [STAGES[0]]).map.join("/");
+    assert.notStrictEqual(a, b, "two rounds on one stage get different dots");
+  });
+
+  await test("tunes: guitar tab timing", () => {
+    // Each voice as [midi, columns]; 64 ms columns are 8 ticks.
+    const cols = (text) => music.parseScore(text).voices.map((v) => v.map((n) => [n.midi, n.ticks / 8]));
+    const six = (e, extra = {}) => {
+      const blank = e.replace(/[0-9]/g, "-");
+      return ["e", "B", "G", "D", "A", "E"].map((s) => (s === "e" ? "e|" + e : s + "|" + (extra[s] || blank))).join("\n");
+    };
+    // e open is E4 (64), B open B3 (59), G open G3 (55).
+    assert.deepStrictEqual(cols(six("0-2-4-5-")), [[[64, 2], [66, 2], [68, 2], [69, 2]]]);
+    assert.deepStrictEqual(cols(six("0-|2-|4-|5-|")), [[[64, 2], [66, 2], [68, 2], [69, 2]]], "bar lines take no time");
+    assert.deepStrictEqual(cols(six("0---2-4-------5-")), [[[64, 4], [66, 2], [68, 8], [69, 2]]]);
+    assert.deepStrictEqual(cols(six("--0-")), [[[0, 2], [64, 2]]], "a rest before the first note");
+    assert.deepStrictEqual(cols(six("10--12--")), [[[74, 4], [76, 4]]], "two-digit frets");
+    assert.deepStrictEqual(cols(six("----3---", { B: "0-1-----" })), [[[59, 2], [60, 2], [67, 4]]]);
+    assert.deepStrictEqual(cols(six("0-2-4-5-", { G: "0-------" })),
+      [[[64, 2], [66, 2], [68, 2], [69, 2]], [[55, 8]]], "a bass under the melody");
+    assert.deepStrictEqual(cols(six("0-2-") + "\n\n" + six("4-5-")), [[[64, 2], [66, 2], [68, 2], [69, 2]]]);
+    assert.deepStrictEqual(music.parseScore("128 ms\n" + six("0-")).voices, [[{ midi: 64, ticks: 32 }]]);
+    assert.deepStrictEqual(cols(six("0-2-").replace(/\n/g, "\r\n")), [[[64, 2], [66, 2]]]);
+    const crooked = music.parseScore(six("0-2-", { B: "-----" }));
+    assert.ok(crooked.warnings.some((w) => /do not line up/.test(w)), "lines that do not line up are reported");
+  });
+
+  await test("tunes: plain notes and sound tables", () => {
+    const score = music.parseScore("E5 . D#5 -\n\nE3 E3 E3 E3");
+    assert.deepStrictEqual(score.voices.map((v) => v.map((n) => [n.midi, n.ticks])),
+      [[[76, 24], [75, 12], [0, 12]], [[52, 12], [52, 12], [52, 12], [52, 12]]]);
+    assert.strictEqual(music.durationMs(score), 48 * 8);
+    const [[table, volume]] = music.toVoices(score);
+    assert.deepStrictEqual(table.slice(0, 4), [music.divider(76), 22, 0, 2]);
+    assert.strictEqual(volume, music.VOLUMES[0]);
+    assert.strictEqual(music.render(music.toVoices(score), 8000).length, 48 * 64);
+    assert.throws(() => music.parseScore("E5 H2"), /cannot read 'H2'/);
+    assert.ok(music.parseScore("A1").warnings.some((w) => /lower than/.test(w)));
+    assert.strictEqual(music.nameOf(music.midiOf("C#4")), "C#4");
   });
 
   await test("server: two browsers join, play, steer and watch", async () => {
@@ -256,6 +381,11 @@ function connectTo(port) {
       assert.ok((await page.text()).includes("<title>TI-King</title>"));
       assert.strictEqual((await fetch(`http://127.0.0.1:${port}/../server/server.js`)).status, 404);
       assert.strictEqual((await fetch(`http://127.0.0.1:${port}/shared/game.js`)).status, 200);
+      const tune = await fetch(`http://127.0.0.1:${port}/shared/music.txt`);
+      assert.strictEqual(tune.status, 200);
+      for (const page of ["/piano.html", "/shared/music.js"]) {
+        assert.strictEqual((await fetch(`http://127.0.0.1:${port}${page}`)).status, 200, page);
+      }
 
       // Browser A makes a room and brings two local players.
       const a = await connect();
@@ -362,6 +492,52 @@ function connectTo(port) {
       assert.ok(seated.slots[0].mine, "B plays P1");
       await b.wait((m) => m.t === "state" && m.players.some((pl) => pl.slot === 0 && !pl.gone && !pl.cpu), 5000);
       for (const ws of [b, c, d, p]) ws.close();
+    } finally {
+      server.kill();
+    }
+  });
+
+  await test("server: Esc stops the game for everyone and keeps the scores", async () => {
+    const { server, port } = await startServer();
+    try {
+      const a = await connectTo(port);
+      a.json({ t: "hello", id: "eeeeeeeeeeee", new: true });
+      const welcome = await a.wait((m) => m.t === "welcome");
+      const b = await connectTo(port);
+      b.json({ t: "hello", id: "ffffffffffff", room: welcome.room });
+      await b.wait((m) => m.t === "welcome");
+      a.json({ t: "join", dev: "key:0" });
+      b.json({ t: "join", dev: "key:1" });
+      await a.wait((m) => m.t === "room" && m.slots.filter((s) => s.taken).length === 2);
+      a.json({ t: "start" });
+      await b.wait((m) => m.t === "state" && m.phase === "playing", 8000);
+      a.inbox.length = 0;
+      b.json({ t: "quit" });
+      const lobby = await a.wait((m) => m.t === "room" && !m.playing);
+      assert.ok(lobby.slots[0].mine && lobby.slots[1].taken, "both keep their slots");
+      a.json({ t: "start" });
+      const again = await a.wait((m) => m.t === "state");
+      assert.deepStrictEqual(again.players.map((p) => p.slot), [0, 1]);
+      a.close();
+      b.close();
+    } finally {
+      server.kill();
+    }
+  });
+
+  await test("server: the high score is read from data/high_score.txt and sent", async () => {
+    fs.writeFileSync(path.join(TEST_DATA, "high_score.txt"), "54321\n");
+    const { server, port } = await startServer();
+    try {
+      const ws = await connectTo(port);
+      ws.json({ t: "hello", id: "hhhhhhhhhhhh", new: true });
+      const room = await ws.wait((m) => m.t === "room");
+      assert.strictEqual(room.highScore, 54321);
+      ws.json({ t: "join", dev: "key:0" });
+      ws.json({ t: "start" });
+      const state = await ws.wait((m) => m.t === "state");
+      assert.strictEqual(state.highScore, 54321);
+      ws.close();
     } finally {
       server.kill();
     }

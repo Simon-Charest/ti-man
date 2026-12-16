@@ -14,22 +14,24 @@ It is a separate game from TI-Man, in the same repository.
   [pyman](https://github.com/Simon-Charest/pyman), kept as-is in
   [shared/stages.json](shared/stages.json). Openings at any edge lead to the
   opposite edge.
-- The ghosts, **red, pink, cyan and orange**, move at 80% of the players'
+- The ghosts, **red, pink, cyan and orange**, move at 80% of a small player's
   speed: two at first, then one more every 20 seconds, up to four.
 - A ghost knocks a player out of the round.
-- Players without power **bounce** off each other: both are pushed back,
-  even one that was standing still.
-- Stages without power pellets get one at a random spot, 5 seconds into the
-  round and again 8 seconds after each one wears off.
-- A **power pellet** makes its eater big for about 7 seconds. A powered player
-  eats ghosts and players without power. When two powered players meet, the
-  one with more power left wins. The ghosts turn blue and can be eaten by
-  anyone while somebody is powered.
+- Players of the **same size** (both small, or both big) **bounce** off each
+  other: both are pushed back, even one that was standing still, and their
+  controls wait until the bounce is over.
+- The ghost pen in the middle of every stage is closed by white gates: the
+  ghosts come out, players never get in.
+- **Dots come in batches** of short strings (3 to 7 dots) along the corridors,
+  at random places, with a power pellet at the end of one of them. When the
+  last dot of a batch is eaten, the next batch pops up somewhere else.
+- A **power pellet** makes its eater big for about 7 seconds. A big player is
+  **20% faster**, eats ghosts and players without power; two big players
+  bounce. The ghosts turn blue and can be eaten by anyone while somebody is
+  powered.
 - The **last player standing wins the round**, and the game goes on, round
   after round, counting each player's wins. It ends when only one player is
   left in the room.
-- The dots (and the stage's own pellets and fruit) come back when every dot
-  is eaten.
 - **One player**: you play against a **CPU** player in the first free slot.
   It eats the nearest dots, keeps away from ghosts and stronger players, runs
   for a power pellet when chased and hunts while powered. Anyone who joins
@@ -80,6 +82,7 @@ player with the most wins.
 | Join | Any key of a set | A, or any direction |
 | Steer | Direction keys | D-pad or left stick |
 | Start the game | Enter or Space | Start |
+| Stop the game for everyone, back to the title screen (wins and scores are kept for the next game) | Esc or Backspace | Back / Select |
 | Leave (lobby only) | Esc or Backspace (all local players) | B |
 
 Players never need to hold a key: a tap turns at the next corner, and the
@@ -177,6 +180,31 @@ every browser a snapshot after each step. Browsers send only key presses and
 draw the snapshots, gliding the players and ghosts between tiles. Graphics
 use the TMS9918A palette with 8x8 patterns (16x16 when powered, like
 magnified TI sprites) and sound uses TMS9919-style square-wave tones.
+
+The high score is kept in `data/high_score.txt` (one number), read when the
+server starts and saved a few seconds after it is beaten. CPU scores do not
+count. Set `TI_KING_DATA` to keep it elsewhere: the installed server uses
+`/var/lib/ti-king`.
+
+## The start tune
+
+The tune that plays before each round is [shared/music.txt](shared/music.txt),
+written as **guitar tab**: one line per string (`e|--8--|`, top to bottom
+e B G D A E in standard tuning), a number for a fret, and every character but
+`|` one column of time. A line such as `64 ms` sets the length of a column.
+A note lasts until the next one of its voice; notes in the same column are
+separate voices, the highest first, up to three (a melody over a bass, say).
+Tab blocks one after another carry the tune on. Plain notes also work
+(`E5 D#5 C#5`, one per sixteenth, `.` to hold, `-` for a rest).
+
+To try a tune, open **/piano.html** on the running server (for example
+<http://localhost:9940/piano.html>): it plays the tune with the game's sound,
+lights up each note on a piano as it plays, lets you play notes by hand (mouse
+or keyboard), writing each one into the tune, and saves your tune as `music.txt`.
+
+Keep it to about 3 seconds, the length of the READY screen. Browsers load it
+with the page, so an edit shows on the next refresh; if it cannot be read,
+TI-King plays its own tune.
 
 ## Author
 

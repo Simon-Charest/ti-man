@@ -147,6 +147,9 @@ WorkingDirectory=$app_dir
 ExecStart=$node_bin $app_dir/server/server.js
 Environment=PORT=$port
 Environment=HOST=127.0.0.1
+# The high score lives in /var/lib/ti-king, which survives deploys.
+StateDirectory=ti-king
+Environment=TI_KING_DATA=/var/lib/ti-king
 Restart=always
 RestartSec=2
 NoNewPrivileges=true

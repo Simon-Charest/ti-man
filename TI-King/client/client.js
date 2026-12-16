@@ -12,7 +12,7 @@
 (() => {
   const {
     MAZE, ROWS, COLS, WALL, DOT, POWER, GATE, FRUIT, CELL_CODES,
-    STEP_MS, GHOST_STEP_MS, MAX_PLAYERS, SOLO_LIVES, FLASH_STEPS, CORNERS, START_FACE,
+    STEP_MS, PLAYER_STEP_MS, GHOST_STEP_MS, MAX_PLAYERS, SOLO_LIVES, FLASH_STEPS, CORNERS, START_FACE,
   } = window.TIKing;
 
   // ---------------------------------------------------------------------------
@@ -76,7 +76,7 @@
     for (const [code, d] of Object.entries(set.keys)) KEY_LOOKUP[code] = { dev: "key:" + i, d };
   });
 
-  const PAD_A = 0, PAD_B = 1, PAD_START = 9;
+  const PAD_A = 0, PAD_B = 1, PAD_BACK = 8, PAD_START = 9;
 
   function deviceName(dev) {
     if (!dev) return "";
@@ -107,7 +107,6 @@
     268, 2, 287, 2, 309, 2, 331, 2, 356, 2, 382, 2,
     304, 2, 327, 2, 351, 2, 377, 2, 405, 2, 434, 2,
     0, 10, 621, 10, 0, 6, 746, 16];
-  const START = [4, 214, 18, 170, 18, 143, 18, 107, 36, 0, 4, 143, 18, 127, 18, 113, 18, 107, 54];
   const CLEAR = [4, 170, 14, 143, 14, 107, 14, 85, 14, 107, 60];
   const FRUIT_EATEN = [3, 254, 3, 214, 3, 170, 3, 127, 3, 107, 6];
   const PELLET_APPEARS = [1, 143, 3, 107, 3, 85, 6];
@@ -115,10 +114,26 @@
   const KING = [5, 214, 14, 170, 14, 143, 14, 107, 28, 0, 4, 107, 14, 85, 14, 72, 14, 54, 70];
   const GAME_OVER_TUNE = [4, 427, 38, 570, 38, 854, 88];
 
-  const TICK_MS = 8;
-  const CLOCK = 111861;
+  // Tunes, and shared/music.txt, are read by shared/music.js.
+  const { TICK_MS, CLOCK, parseScore, toVoices, notesVoice } = window.TIKingMusic;
+
+  // The start tune: TI-King's own until shared/music.txt is loaded.
+  const START = {
+    priority: 4,
+    voices: [
+      [notesVoice(`
+        G5:2 D5 G5   B5:2 A5 G5   E5:2 G5:2   D5:4
+        C5 E5 G5 C6  B5:2 A5:2    F#5 A5 D5 F#5  G5:3 -
+      `), 0.13],
+      [notesVoice(`
+        G3:2 G4:2 G3:2 G4:2  E3:2 E4:2 D3:2 D4:2
+        C3:2 C4:2 C3:2 C4:2  D3:2 D4:2 G3:2 -:2
+      `), 0.09],
+    ],
+  };
 
   function durationMs(effect) {
+    if (effect.voices) return Math.max(...effect.voices.map(([table]) => durationMs([0, ...table])));
     let ticks = 0;
     for (let i = 2; i < effect.length; i += 2) ticks += effect[i];
     return ticks * TICK_MS;
@@ -173,6 +188,23 @@
       return buffer;
     }
 
+    // Several voices at once, added together like the sound chip's channels.
+    mix(voices) {
+      const parts = voices.map(([table, volume]) => {
+        const notes = [];
+        for (let i = 0; i < table.length; i += 2) notes.push([table[i] === 0 ? 0 : CLOCK / table[i], table[i + 1]]);
+        return this.render(notes, volume);
+      });
+      const length = Math.max(...parts.map((b) => b.length));
+      const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+      const out = buffer.getChannelData(0);
+      for (const part of parts) {
+        const data = part.getChannelData(0);
+        for (let i = 0; i < data.length; i++) out[i] += data[i];
+      }
+      return buffer;
+    }
+
     siren(fright) {
       const notes = [];
       if (fright) {
@@ -191,8 +223,13 @@
     play(effect) {
       if (!this.ctx) return;
       const now = performance.now();
-      if (now < this.fxUntil && effect[0] < this.fxPriority) return;
+      const priority = effect.voices ? effect.priority : effect[0];
+      if (now < this.fxUntil && priority < this.fxPriority) return;
       let buffer = this.buffers.get(effect);
+      if (!buffer && effect.voices) {
+        buffer = this.mix(effect.voices);
+        this.buffers.set(effect, buffer);
+      }
       if (!buffer) {
         const notes = [];
         for (let i = 1; i < effect.length; i += 2) {
@@ -207,7 +244,7 @@
       source.connect(this.ctx.destination);
       source.start();
       this.fxSource = source;
-      this.fxPriority = effect[0];
+      this.fxPriority = priority;
       this.fxUntil = now + durationMs(effect);
     }
 
@@ -347,11 +384,13 @@
       this.board = document.createElement("canvas");
       this.boardRows = ROWS;
       this.boardCols = COLS;
+      this.maxCols = COLS; // The widest stage: the screen keeps this width.
       this.setBoard(ROWS, COLS);
       this.patterns = new Map();
       this.sound = new Sound();
       this.glide = new Glide();
 
+      this.loadMusic();
       this.id = storedId();
       this.code = hashRoom();
       this.connected = false;
@@ -379,8 +418,22 @@
       return (this.boardCols + 2) * 8;
     }
 
+    // Two HUD rows above the board, two below it, then the status row.
     get screenH() {
-      return (this.boardRows + 3) * 8;
+      return (this.boardRows + 5) * 8;
+    }
+
+    // The start tune from shared/music.txt; the built-in one if it cannot be read.
+    loadMusic() {
+      fetch("/shared/music.txt", { cache: "no-cache" })
+        .then((res) => (res.ok ? res.text() : Promise.reject(new Error("HTTP " + res.status))))
+        .then((text) => {
+          const score = parseScore(text);
+          for (const warning of score.warnings) console.warn("TI-King: shared/music.txt: " + warning);
+          START.voices = toVoices(score);
+          this.sound.buffers.delete(START);
+        })
+        .catch((e) => console.warn("TI-King: shared/music.txt not used (" + e.message + ")"));
     }
 
     setBoard(rows, cols) {
@@ -400,16 +453,25 @@
       this.offY = 16 + (this.boardRows - rows) * 4;
     }
 
-    // Whole-number scaling, up to 4 screen pixels per TI pixel.
+    // As big as the window allows, in whole screen pixels per TI pixel so
+    // that the pixels stay sharp, and never bigger than the window.
     resize() {
       const dpr = window.devicePixelRatio || 1;
-      const fit = Math.min(window.innerWidth / this.screenW, (window.innerHeight - 64) / this.screenH);
-      const cssScale = Math.max(1, Math.min(4, Math.floor(fit)));
-      this.scale = Math.max(1, Math.round(cssScale * dpr));
+      let below = 8;
+      for (const el of document.body.children) {
+        if (el.id !== "game" && el.tagName !== "SCRIPT") below += el.offsetHeight;
+      }
+      const fit = Math.min(window.innerWidth / this.screenW, (window.innerHeight - below) / this.screenH);
+      this.scale = Math.max(1, Math.floor(fit * dpr));
       this.canvas.width = this.screenW * this.scale;
       this.canvas.height = this.screenH * this.scale;
       this.canvas.style.width = (this.canvas.width / dpr) + "px";
       this.canvas.style.height = (this.canvas.height / dpr) + "px";
+      // The buttons sit between the two bottom players, under the round number.
+      const bar = document.getElementById("bar");
+      const tile = 8 * this.scale / dpr;
+      bar.style.top = ((this.boardRows + 3.55) * tile) + "px";
+      bar.style.fontSize = (0.42 * tile) + "px";
     }
 
     // --- Network ---
@@ -456,7 +518,8 @@
         if (board && Number.isInteger(board.rows) && Number.isInteger(board.cols) &&
             board.rows >= ROWS && board.cols >= COLS && board.rows <= MAX_BOARD && board.cols <= MAX_BOARD &&
             (board.rows !== this.boardRows || board.cols !== this.boardCols)) {
-          this.setBoard(board.rows, board.cols);
+          this.maxCols = board.cols;
+          this.setBoard(this.boardRows, board.cols);
           this.resize();
         }
         this.showStatus();
@@ -476,21 +539,22 @@
     onState(s) {
       const now = performance.now();
       if (!this.state || s.round !== this.state.round || s.stage !== this.state.stage) this.glide.clear();
-      for (const p of s.players) this.glide.set("p" + p.slot, p.r, p.c, now, STEP_MS);
+      // Big players move every step, small ones a little slower (see shared/game.js).
+      for (const p of s.players) this.glide.set("p" + p.slot, p.r, p.c, now, p.power > 0 ? STEP_MS : PLAYER_STEP_MS);
       s.ghosts.forEach((g, i) => this.glide.set("g" + i, g.r, g.c, now, g.scared ? 2 * STEP_MS : GHOST_STEP_MS));
       this.state = s;
       for (const name of s.events) this.sound.event(name);
     }
 
     showStatus() {
-      let text = "Connecting";
+      let text = "";
       if (this.connected && this.room) {
         const mine = this.mySlots().length;
-        if (this.room.playing) text = mine ? "Playing" : this.queued().length ? "Joining next round" : "Watching";
-        else text = mine ? "In lobby" : "Join with a key or controller";
+        if (this.room.playing) text = mine ? "" : this.queued().length ? "Joining next round" : "Watching";
       }
       this.statusEl.textContent = text;
       this.statusEl.classList.toggle("offline", !this.connected);
+      document.body.classList.toggle("offline", !this.connected);
     }
 
     copyLink() {
@@ -548,8 +612,15 @@
         if (!e.repeat) this.send({ t: "start" });
       } else if (e.code === "Escape" || e.code === "Backspace") {
         e.preventDefault();
-        this.send({ t: "leave" });
+        this.escape();
       }
+    }
+
+    // Esc: a player in a game stops it for everyone (back to the title
+    // screen, scores kept); otherwise it leaves the slots or the queue.
+    escape() {
+      if (this.room && this.room.playing && this.room.slots.some((s) => s.mine)) this.send({ t: "quit" });
+      else this.send({ t: "leave" });
     }
 
     // Controllers: D-pad or left stick steer, A joins, B leaves, Start starts.
@@ -579,7 +650,8 @@
           this.deviceDirection(dev, dir);
         }
 
-        const a = pressed(PAD_A), b = pressed(PAD_B), start = pressed(PAD_START);
+        const a = pressed(PAD_A), b = pressed(PAD_B), back = pressed(PAD_BACK), start = pressed(PAD_START);
+        if (back && !prev.back) this.escape();
         if (a && !prev.a) {
           this.sound.unlock();
           if (this.slotOf(dev) < 0) this.send({ t: "join", dev });
@@ -592,7 +664,7 @@
           this.sound.unlock();
           this.send({ t: "start" });
         }
-        this.pads.set(pad.index, { dir, a, b, start });
+        this.pads.set(pad.index, { dir, a, b, back, start });
       }
     }
 
@@ -600,6 +672,12 @@
 
     frame(now) {
       this.readPads();
+      // Shown once the room is known, and during a game once its first state is.
+      const ready = Boolean(this.room && (!this.room.playing || this.state));
+      if (ready && document.body.classList.contains("loading")) {
+        this.draw(now);
+        document.body.classList.remove("loading");
+      }
       const s = this.state;
       let siren = 0;
       if (s && s.phase === "playing") siren = s.power > 0 ? 2 : 1;
@@ -635,14 +713,26 @@
     }
 
     draw(now) {
+      // A game has started but its first state is not here yet: keep the
+      // last picture rather than draw the wrong stage for a moment.
+      if (this.room && this.room.playing && !this.state) return;
+      // The screen is as tall as the stage on show, and as wide as the widest.
+      const shown = this.room && this.room.playing ? this.state : this.room && this.room.stage;
+      const shownRows = shown && Number.isInteger(shown.rows) && shown.rows >= 3 && shown.rows <= MAX_BOARD ? shown.rows : this.boardRows;
+      if (shownRows !== this.boardRows || this.maxCols !== this.boardCols) {
+        this.setBoard(shownRows, this.maxCols);
+        this.resize();
+      }
       const b = this.boardCtx;
       b.imageSmoothingEnabled = false;
       b.fillStyle = BLACK;
       b.fillRect(0, 0, this.screenW, this.screenH);
 
       const s = this.room && this.room.playing ? this.state : null;
-      const cells = s ? s.maze : MAZE_TEXT;
-      const rows = s ? s.rows : ROWS, cols = s ? s.cols : COLS;
+      // On the title screen, the stage the next game starts on.
+      const next = !s && this.room && this.room.stage;
+      const cells = s ? s.maze : next ? next.maze : MAZE_TEXT;
+      const rows = s ? s.rows : next ? next.rows : ROWS, cols = s ? s.cols : next ? next.cols : COLS;
       this.place(rows, cols);
       const phase = s ? s.phase : "lobby";
       const blink = Math.floor(now / 200) & 1;
@@ -669,7 +759,6 @@
       g.drawImage(this.board, 0, 0, this.canvas.width, this.canvas.height);
       this.drawHud(s);
       if (s) this.drawGameText(s);
-      else this.drawLobbyText();
     }
 
     drawActors(s, now) {
@@ -692,7 +781,7 @@
         const colour = PLAYER_COLOURS[p.slot];
         if (!p.alive) {
           // Eaten players blink for a moment where they fell.
-          if (!p.gone && p.died < 10 && Math.floor(now / 100) & 1) this.blit(PLAYER_BITS[0], colour, x, y);
+          if (!p.gone && p.died < 12 && Math.floor(now / 100) & 1) this.blit(PLAYER_BITS[0], colour, x, y);
           continue;
         }
         let frame = p.face;
@@ -705,10 +794,12 @@
     }
 
     drawLobbyPlayers() {
+      const starts = this.room.stage ? this.room.stage.starts : CORNERS;
+      const faces = this.room.stage ? this.room.stage.faces : START_FACE;
       this.room.slots.forEach((slot, i) => {
         if (!slot.taken) return;
-        const [r, c] = CORNERS[i];
-        this.blit(PLAYER_BITS[START_FACE[i]], PLAYER_COLOURS[i], c, r);
+        const [r, c] = starts[i];
+        this.blit(PLAYER_BITS[faces[i]], PLAYER_COLOURS[i], c, r);
       });
     }
 
@@ -741,35 +832,54 @@
       this.text(str, colour, (this.boardCols + 2) / 2, at, size, "center", true);
     }
 
+    // A player's icon, in its colour, at a HUD tile.
+    hudIcon(colour, col, row) {
+      const t = 8 * this.scale;
+      this.ctx.drawImage(this.pattern(PLAYER_BITS[2], colour), Math.round(col * t), Math.round(row * t), t, t);
+    }
+
+    // Each player's HUD sits in the corner it starts from: P1 bottom left,
+    // P2 bottom right, P3 top right, P4 top left, always the same two lines:
+    //   (icon) WASD
+    //   00000 | 0 WIN
+    // On the right-hand side, mirrored.
+    hudCorner(slot) {
+      const right = slot === 1 || slot === 2;
+      const row = slot <= 1 ? this.boardRows + 2 : 0;
+      return { right, row, edge: right ? this.boardCols + 1 : 1 };
+    }
+
     drawHud(s) {
-      const width = (this.boardCols + 2) / MAX_PLAYERS;
+      const winsText = (n) => n + (n <= 1 ? " WIN" : " WINS");
       for (let slot = 0; slot < MAX_PLAYERS; slot++) {
-        const x = 1 + slot * width;
-        const colour = PLAYER_COLOURS[slot];
-        const label = "P" + (slot + 1);
-        if (s) {
-          const p = s.players.find((q) => q.slot === slot);
-          if (!p) {
-            this.text(label, GRAY, x, 0);
-            continue;
-          }
-          const wins = s.solo ? "" : " " + p.wins + (p.wins === 1 ? " WIN" : " WINS");
-          this.text((p.cpu ? "CPU" : label) + wins, colour, x, 0);
-          this.text(p.gone ? "LEFT" : String(p.score).padStart(5, "0"), p.gone ? GRAY : WHITE, x, 1);
-        } else if (this.room) {
-          const slotInfo = this.room.slots[slot];
-          this.text(label, slotInfo.taken ? colour : GRAY, x, 0);
-          let status = "OPEN";
-          if (slotInfo.taken) {
-            status = slotInfo.cpu ? "CPU" : slotInfo.mine ? deviceName(slotInfo.dev) : slotInfo.online ? "REMOTE" : "AWAY";
-          }
-          this.text(status, slotInfo.taken ? WHITE : GRAY, x, 1);
+        const { right, row, edge } = this.hudCorner(slot);
+        const align = right ? "right" : "left";
+        const info = this.room ? this.room.slots[slot] : { taken: false };
+        const p = s ? s.players.find((q) => q.slot === slot) : null;
+        // Who plays it: this browser's device, REMOTE, AWAY or CPU; a free
+        // slot shows its key set, in grey.
+        let name = KEY_SETS[slot].name, here = false;
+        if (p && p.cpu) { name = "CPU"; here = true; }
+        else if (p && p.gone) name = "LEFT";
+        else if (info.taken) {
+          here = true;
+          name = info.cpu ? "CPU" : info.mine ? deviceName(info.dev) : info.online ? "REMOTE" : "AWAY";
         }
+        const score = p ? p.score : info.score || 0;
+        const wins = p ? p.wins : info.wins || 0;
+        const colour = here ? PLAYER_COLOURS[slot] : GRAY;
+        this.hudIcon(colour, right ? edge - 1 : edge, row);
+        this.text(name, colour, right ? edge - 1.25 : edge + 1.25, row, 0.7, align);
+        this.text(String(score).padStart(5, "0") + " | " + winsText(wins), here ? WHITE : GRAY, edge, row + 1, 0.7, align);
       }
 
-      // Status row under the board.
-      const row = this.boardRows + 2;
-      this.text("ROOM: " + (this.code || "----"), GRAY, 1, row);
+      // The high score, between the two top players (data/high_score.txt on the server).
+      const middle = (this.boardCols + 2) / 2;
+      const high = Math.max(s && s.highScore || 0, this.room && this.room.highScore || 0);
+      this.text("HIGH SCORE " + String(high).padStart(5, "0"), WHITE, middle, 0.5, 0.7, "center");
+
+      // Status row under the bottom players.
+      const row = this.boardRows + 4;
       if (s && s.solo) {
         const p = s.players[0];
         for (let i = 0; i < Math.min(p.lives - (s.phase === "dying" ? 0 : 1), SOLO_LIVES); i++) {
@@ -778,7 +888,8 @@
             8 * this.scale, 8 * this.scale);
         }
       } else if (s) {
-        this.text("ROUND " + s.round, GRAY, this.boardCols + 1, row, 0.7, "right");
+        // In the middle, right over the buttons.
+        this.text("ROUND " + s.round, GRAY, middle, this.boardRows + 1.9, 0.65, "center");
       }
       if (s && !this.mySlots().some((slot) => s.players.some((p) => p.slot === slot))) {
         const waiting = this.queued().length;
@@ -815,28 +926,7 @@
       g.imageSmoothingEnabled = false;
       g.drawImage(this.pattern(PLAYER_BITS[2], PLAYER_COLOURS[s.winner]), x, y, size, size);
       this.banner("WINNER", PLAYER_COLOURS[s.winner], 12, 1.4);
-      this.banner(wins + (wins === 1 ? " WIN" : " WINS"), WHITE, 14.5, 1.1);
-    }
-
-    drawLobbyText() {
-      if (!this.connected || !this.room) {
-        this.banner("TI-KING", LIGHT_YELLOW, 4, 1.6);
-        this.banner("CONNECTING...", WHITE, 14);
-        return;
-      }
-      this.banner("TI-KING", LIGHT_YELLOW, 4, 1.6);
-      if (this.room.lastKing >= 0) {
-        this.banner("LAST TI-KING: " + PLAYER_NAMES[this.room.lastKing], PLAYER_COLOURS[this.room.lastKing], 8, 0.7);
-      }
-      const free = this.room.slots.some((slot) => !slot.taken);
-      if (free) this.banner("JOIN: WASD / TFGH / IJKL / ARROWS / PAD (A)", WHITE, 13, 0.6);
-      else this.banner("THE ROOM IS FULL", WHITE, 13, 0.6);
-      if (this.mySlots().length) {
-        this.banner("ENTER OR START: PLAY", LIGHT_YELLOW, 14.5, 0.6);
-        this.banner("ESC: LEAVE   PAD (B): LEAVE", GRAY, 16, 0.6);
-      } else if (this.room.slots.some((slot) => slot.taken)) {
-        this.banner("WAITING FOR A PLAYER TO START", GRAY, 14.5, 0.6);
-      }
+      this.banner(wins + (wins <= 1 ? " WIN" : " WINS"), WHITE, 14.5, 1.1);
     }
   }
 
