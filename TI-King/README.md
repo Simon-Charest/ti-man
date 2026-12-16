@@ -28,6 +28,10 @@ It is a separate game from TI-Man, in the same repository.
   corridors, at random places, with a power pellet at the end of one of them
   when none is left on the board. When the last dot of a batch is eaten, the
   next batch pops up somewhere else.
+- **Fruits** pop up now and then (every 15 to 30 seconds) on a free tile away
+  from the players: cherries, a strawberry, an orange, an apple or grapes,
+  at random. A fruit stays about 10 seconds; nobody gets anything for eating
+  it but the sound.
 - A **power pellet** makes its eater big for about 7 seconds. A big player is
   **20% faster**, eats ghosts and players without power; two big players
   bounce. While somebody is big, the ghosts and the small players turn blue:
@@ -201,7 +205,7 @@ magnified TI sprites) and sound uses TMS9919-style square-wave tones.
 
 Open **/stage.html** on the running server (for example
 <http://localhost:9940/stage.html>), choose a picture of a maze with
-**BROWSE...** (or paste or drop one), then press **GET WALLS**. The page finds
+**BROWSE...** (or paste or drop one). The page at once finds
 the grid from the picture, then the walls, dots (`.`), power pellets (`o`)
 and the ghosts' pen (where it puts the `G`), and writes the stage on the
 right, checked with the game's own rules. Copy it into

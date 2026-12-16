@@ -368,6 +368,36 @@ function connectTo(port) {
     assert.notStrictEqual(a, b, "two rounds on a stage without dots get different ones");
   });
 
+  await test("fruits pop up now and then, away from the players, and go again", () => {
+    const m = new G.Match([0, 1], [STAGES[0]]);
+    m.phase = "playing";
+    m.ghostLimit = 0;
+    for (const p of m.players) p.dir = p.want = 0;
+    for (const g of m.ghosts) g.releaseStep = Infinity; // The ghosts stay in, all along.
+    const fruits = () => m.map.reduce((n, row) => n + row.filter((x) => x === G.FRUIT).length, 0);
+    assert.strictEqual(m.fruit, null);
+    for (let i = 0; i < G.FRUIT_GAP_MAX && !m.fruit; i++) m.update();
+    assert.ok(m.fruit, "a fruit came");
+    const { r, c, kind } = m.fruit;
+    assert.ok(kind >= 0 && kind < G.FRUIT_KINDS);
+    assert.strictEqual(m.map[r][c], G.FRUIT);
+    assert.strictEqual(fruits(), 1);
+    for (const p of m.players) assert.ok(Math.abs(p.r - r) + Math.abs(p.c - c) >= 4, "away from the players");
+    assert.deepStrictEqual(m.snapshot().fruit, { r, c, kind });
+    for (let i = 0; i < G.FRUIT_STEPS; i++) m.update();
+    assert.strictEqual(m.fruit, null, "it went");
+    assert.strictEqual(fruits(), 0);
+    assert.strictEqual(m.snapshot().fruit, null);
+    // Eaten: a player steps onto it.
+    for (let i = 0; i < G.FRUIT_GAP_MAX && !m.fruit; i++) m.update();
+    const p = m.players[0], f = m.fruit;
+    const d = [1, 2, 3, 4].find((dir) => m.playerOpen(f.r - G.DR[dir], f.c - G.DC[dir]));
+    p.r = f.r - G.DR[d]; p.c = f.c - G.DC[d]; p.dir = p.want = d;
+    for (let i = 0; i < 3 && m.fruit; i++) m.update();
+    assert.strictEqual(m.fruit, null, "eaten");
+    assert.strictEqual(fruits(), 0);
+  });
+
   await test("tunes: guitar tab timing", () => {
     // Each voice as [midi, columns]; 64 ms columns are 8 ticks.
     const cols = (text) => music.parseScore(text).voices.map((v) => v.map((n) => [n.midi, n.ticks / 8]));

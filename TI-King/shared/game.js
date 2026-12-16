@@ -80,6 +80,12 @@
   const STRING_MIN = 3, STRING_MAX = 7;  // Dots in a string.
   const FLOOR_PER_STRING = 30;           // One string for this much floor.
   const MIN_STRINGS = 3;
+  // Now and then a fruit, of a kind picked at random, pops up on a free tile
+  // away from the players, and goes again if nobody eats it in time.
+  const FRUIT_KINDS = 5;                       // Cherries, strawberry, orange, apple, grapes.
+  const FRUIT_STEPS = 85;                      // About 10 seconds on the board.
+  const FRUIT_GAP_MIN = 128, FRUIT_GAP_MAX = 256; // 15 to 30 seconds between fruits.
+  const FRUIT_AWAY = 4;                        // Tiles from the nearest player, at least.
 
   // Up, right, down, left; ghosts break ties in up/left/down/right order.
   const DR = [0, -1, 0, 1, 0];
@@ -277,6 +283,7 @@
       this.round++;
       this.winner = -1;
       this.pickStage();
+      this.fruit = null; // The last round's fruit went with its maze.
       this.loadMaze();
       for (const p of this.players) {
         p.alive = !p.gone;
@@ -364,6 +371,7 @@
         g.releaseStep = g.index * GHOST_WAIT_STEPS;
         g.safeUntil = 0;
       }
+      this.removeFruit();
       this.roundStep = 0;
       this.ghostLimit = GHOSTS_AT_START;
       this.modeIndex = 0;
@@ -471,8 +479,34 @@
       if (this.phase !== "playing") return;
       this.releaseGhosts();
 
+      this.updateFruit();
       if (this.dotsLeft <= 0) this.layDots();
       if (!this.solo) this.checkRoundEnd();
+    }
+
+    // --- Fruit ---
+
+    // The popped-up fruit, if any, goes; the next one comes after a while.
+    removeFruit() {
+      const f = this.fruit;
+      if (f && this.map && this.map[f.r][f.c] === FRUIT) this.map[f.r][f.c] = EMPTY;
+      this.fruit = null;
+      this.fruitWait = FRUIT_GAP_MIN + randInt(FRUIT_GAP_MAX - FRUIT_GAP_MIN + 1);
+    }
+
+    updateFruit() {
+      if (this.fruit) {
+        if (--this.fruit.left <= 0) this.removeFruit();
+        return;
+      }
+      if (--this.fruitWait > 0) return;
+      const far = (r, c) => this.players.every((p) => !p.alive ||
+        Math.abs(p.r - r) + Math.abs(p.c - c) >= FRUIT_AWAY);
+      const free = this.stage.floor.filter(([r, c]) => this.map[r][c] === EMPTY && far(r, c));
+      if (!free.length) { this.fruitWait = FRUIT_GAP_MIN; return; }
+      const [r, c] = free[randInt(free.length)];
+      this.map[r][c] = FRUIT;
+      this.fruit = { r, c, kind: randInt(FRUIT_KINDS), left: FRUIT_STEPS };
     }
 
     updateMode() {
@@ -691,6 +725,7 @@
           this.dotsLeft--;
           this.events.push("chomp");
         } else if (cell === FRUIT) {
+          if (this.fruit && this.fruit.r === p.r && this.fruit.c === p.c) this.removeFruit();
           this.map[p.r][p.c] = EMPTY;
           this.events.push("fruit");
         } else if (cell === POWER) {
@@ -862,6 +897,8 @@
           power: p.power, wins: p.wins, lives: p.lives, died: this.tick - p.dieTick,
         })),
         ghosts: this.ghosts.map((g) => ({ r: g.r, c: g.c, out: g.state !== PEN, scared: g.frightened })),
+        // The popped-up fruit's tile and kind; a stage's own fruit (f) is cherries.
+        fruit: this.fruit ? { r: this.fruit.r, c: this.fruit.c, kind: this.fruit.kind } : null,
         power,
         winner: this.winner,
         leader: this.leader,
@@ -882,7 +919,7 @@
   return {
     MAZE, ROWS: DEFAULT_STAGE.rows, COLS: DEFAULT_STAGE.cols,
     EMPTY, WALL, DOT, POWER, GATE, FRUIT, CELL_CODES,
-    STEP_MS, PLAYER_STEP_MS, GHOST_STEP_MS, READY_STEPS, MAX_PLAYERS, SOLO_LIVES, POWER_STEPS, FLASH_STEPS,
+    STEP_MS, PLAYER_STEP_MS, GHOST_STEP_MS, READY_STEPS, FRUIT_KINDS, FRUIT_STEPS, FRUIT_GAP_MAX, MAX_PLAYERS, SOLO_LIVES, POWER_STEPS, FLASH_STEPS,
     CORNERS: DEFAULT_STAGE.starts, START_FACE: DEFAULT_STAGE.faces, DR, DC,
     DEFAULT_STAGE, parseStage, stageView, boardSize, wrap,
     Match,
